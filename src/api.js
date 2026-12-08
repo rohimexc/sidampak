@@ -30,6 +30,15 @@ async function apiPost(action, payload = {}) {
   return json.data;
 }
 
+async function reviewerRequest(action, payload) {
+  const { data, error } = await supabase.functions.invoke('sidampak-reviewer', {
+    body: { action, ...payload },
+  });
+  if (error) throw new Error('Gagal menghubungi layanan reviewer.');
+  if (!data?.ok) throw new Error(data?.message || 'Permintaan reviewer gagal.');
+  return data.data;
+}
+
 // ---------------------------------------------------------------------
 // WARM-UP GAS — Google Apps Script "dingin" (belum ada instance aktif
 // untuk Web App ini) bisa butuh beberapa detik ekstra HANYA untuk start,
@@ -395,31 +404,14 @@ export const api = {
   },
 
   // --- REVIEWER ---
-  // Semua aksi reviewer SEKARANG wajib menyertakan token (lihat
-  // parseReviewerToken_ di Utils.gs) -- tanpa token valid, server menolak
-  // akses (INVALID_TOKEN). Cache key disertai token supaya reviewer
-  // berbeda (mentor A vs mentor B) yang kebetulan memakai browser/device
-  // yang sama TIDAK saling melihat cache antrean satu sama lain.
-  getReviewerQueue: (token, opts = {}) =>
-    swr(`reviewerQueue_${token}`, () => apiGet('getReviewerQueue', { token }), {
-      onCacheHit: opts.onCacheHit,
-      maxAgeMs: 5 * 60 * 1000,
-    }),
-  getMahasiswaDetailForReviewer: (nim, token, opts = {}) =>
-    swr(`reviewerDetail_${token}_${nim}`, () => apiGet('getMahasiswaDetailForReviewer', { nim, token }), {
-      onCacheHit: opts.onCacheHit,
-      maxAgeMs: 5 * 60 * 1000,
-    }),
-  reviewApprove: async (type, id, token) => {
-    const result = await apiPost('reviewApprove', { type, id, token });
-    cacheClearPrefix('reviewer'); // antrean & semua detail mahasiswa (semua reviewer) jadi basi
-    return result;
-  },
-  reviewRevisi: async (type, id, catatan, token) => {
-    const result = await apiPost('reviewRevisi', { type, id, catatan, token });
-    cacheClearPrefix('reviewer');
-    return result;
-  },
+  getReviewerQueue: (token) =>
+    reviewerRequest('getReviewerQueue', { token }),
+  getMahasiswaDetailForReviewer: (nim, token) =>
+    reviewerRequest('getMahasiswaDetailForReviewer', { nim, token }),
+  reviewApprove: (type, id, token) =>
+    reviewerRequest('reviewApprove', { type, id, token }),
+  reviewRevisi: (type, id, catatan, token) =>
+    reviewerRequest('reviewRevisi', { type, id, catatan, token }),
 
   // Reminder WhatsApp ke Mentor & DPL (lihat handleSendReminder_ di
   // Api.gs) -- server yang benar-benar mengirim lewat gateway WA &

@@ -1,0 +1,219 @@
+import { arrayValue, buildSummary } from "./summary.js";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store",
+};
+
+const reviewerRoles = {
+  mentor: { table: "Mentor", key: "Email", relation: "MentorEmail", pending: "Menunggu Persetujuan Mentor" },
+  dpl: { table: "Dosen", key: "NUPTK", relation: "DosenNUPTK", pending: "Menunggu Persetujuan DPL" },
+};
+
+const fields = {
+  Mahasiswa: "NIM,Nama,Prodi,WhatsApp",
+  Logbook: "ID,NIM,Tanggal,Kegiatan,Durasi,Deskripsi,PemetaanMatkul,FotoLinks,Status,CatatanRevisi",
+  Laporan: "ID,NIM,Tanggal,NamaFile,FileLink,Status",
+  DokumenPendukung: "ID,NIM,LinkSkDpl",
+  MkRekognisi: "ID,NIM,ProgramID,KodeMK,NamaMatakuliah,SKS",
+  MahasiswaProgram: "ID,NIM,ProgramID,Mitra,TanggalMulaiTugas,TanggalSelesaiTugas",
+  Pembimbing: "NIM",
+  Program: "ID,JenisProgram,NamaProgram",
+};
+
+class ReviewerError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function result(response) {
+  if (response.error) throw new Error("Operasi database gagal.", { cause: response.error });
+  return response.data;
+}
+
+async function readRows(db, table, filter) {
+  const order = table === "Mahasiswa" ? "NIM" : "ID";
+  const rows = [];
+  const size = 100; // Cocok dengan batas respons PostgREST standar.
+  for (let offset = 0; ; offset += size) {
+    const page = result(await filter(db.from(table).select(fields[table]))
+      .order(order).range(offset, offset + size - 1));
+    rows.push(...page);
+    if (page.length < size) return rows;
+  }
+}
+
+async function readStudents(db, table, nims) {
+  const rows = [];
+  for (let i = 0; i < nims.length; i += 50) {
+    rows.push(...await readRows(db, table, (query) => query.in("NIM", nims.slice(i, i + 50))));
+  }
+  return rows;
+}
+
+function decodeBase64(value) {
+  return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (part) => part.charCodeAt(0));
+}
+
+async function authenticate(db, key, token) {
+  const invalid = () => new ReviewerError("Link reviewer tidak valid atau sudah tidak berlaku.", "INVALID_TOKEN");
+  if (typeof token !== "string" || token.length > 2048) throw invalid();
+  let parts, signature;
+  try {
+    parts = new TextDecoder("utf-8", { fatal: true }).decode(decodeBase64(token)).split(":");
+    signature = decodeBase64(parts.pop());
+  } catch {
+    throw invalid();
+  }
+  const [role, identifier, salt = ""] = parts;
+  if ((role !== "mentor" && role !== "dpl") || !identifier || ![2, 3].includes(parts.length)) {
+    throw invalid();
+  }
+  const verified = await crypto.subtle.verify("HMAC", await key, signature, new TextEncoder().encode(parts.join(":")));
+  if (!verified) throw invalid();
+
+  const config = reviewerRoles[role];
+  const account = result(await db.from(config.table).select("Nama,TokenSalt")
+    .eq(config.key, identifier).maybeSingle());
+  if (!account || String(account.TokenSalt || "") !== salt) throw invalid();
+  return { role, identifier, config, nama: account.Nama || "" };
+}
+
+function toLogbook(row) {
+  return {
+    id: row.ID, tanggal: row.Tanggal,
+    kegiatan: row.Kegiatan ? String(row.Kegiatan).split("|") : [],
+    durasi: row.Durasi, deskripsi: row.Deskripsi, status: row.Status,
+    pemetaanMk: arrayValue(row.PemetaanMatkul), foto: arrayValue(row.FotoLinks),
+    catatanRevisi: row.CatatanRevisi || "",
+  };
+}
+
+function toLaporan(row) {
+  return { id: row.ID, tanggal: row.Tanggal, fileName: row.NamaFile, fileLink: row.FileLink, status: row.Status };
+}
+
+async function queue(db, reviewer) {
+  const { role, identifier, config, nama } = reviewer;
+  const relations = await readRows(db, "Pembimbing", (q) => q.eq(config.relation, identifier));
+  const nims = [...new Set(relations.map((row) => row.NIM))];
+  const [students, logs, reports, documents, courses, assignments] = await Promise.all(
+    ["Mahasiswa", "Logbook", "Laporan", "DokumenPendukung", "MkRekognisi", "MahasiswaProgram"]
+      .map((table) => readStudents(db, table, nims)),
+  );
+  const programIds = [...new Set(assignments.map((row) => row.ProgramID).filter(Boolean))];
+  const programs = [];
+  for (let i = 0; i < programIds.length; i += 50) {
+    programs.push(...await readRows(db, "Program", (q) => q.in("ID", programIds.slice(i, i + 50))));
+  }
+  const studentByNim = new Map(students.map((row) => [row.NIM, { nama: row.Nama, nim: row.NIM }]));
+  const courseNames = new Map(courses.map((row) => [JSON.stringify([row.NIM, row.KodeMK]), row.NamaMatakuliah]));
+  const pending = (row) => row.Status === config.pending;
+  return {
+    reviewer: role === "mentor" ? { role, nama, email: identifier } : { role, nama, nuptk: identifier },
+    mahasiswa: buildSummary(students, logs, reports, documents, assignments, courses, programs),
+    pendingLogs: logs.filter(pending).map((row) => {
+      const log = toLogbook(row);
+      log.pemetaanMk = log.pemetaanMk.map(({ kodeMk, jam }) => ({
+        kodeMk, jam, nama: courseNames.get(JSON.stringify([row.NIM, kodeMk])) || kodeMk,
+      }));
+      return { ...log, nim: row.NIM, mahasiswa: studentByNim.get(row.NIM) ?? null };
+    }),
+    pendingLaporan: reports.filter(pending).map((row) => ({
+      ...toLaporan(row), nim: row.NIM, mahasiswa: studentByNim.get(row.NIM) ?? null,
+    })),
+  };
+}
+
+async function requireAssignment(db, reviewer, nim) {
+  const rows = result(await db.from("Pembimbing").select("NIM").eq("NIM", nim)
+    .eq(reviewer.config.relation, reviewer.identifier).limit(1));
+  if (!rows.length) throw new ReviewerError("Mahasiswa ini bukan bimbingan Anda.", "FORBIDDEN");
+}
+
+async function detail(db, reviewer, nim) {
+  if (typeof nim !== "string" || !nim.trim()) throw new ReviewerError("NIM wajib diisi.", "VALIDATION");
+  await requireAssignment(db, reviewer, nim);
+  const student = result(await db.from("Mahasiswa").select("NIM,Nama,Prodi").eq("NIM", nim).maybeSingle());
+  if (!student) throw new ReviewerError("Mahasiswa tidak ditemukan.", "NOT_FOUND");
+  const [logs, reports, assignments, courses] = await Promise.all(
+    ["Logbook", "Laporan", "MahasiswaProgram", "MkRekognisi"]
+      .map((table) => readRows(db, table, (q) => q.eq("NIM", nim))),
+  );
+  const programId = assignments.at(-1)?.ProgramID;
+  return {
+    mahasiswa: { nim: student.NIM, nama: student.Nama, prodi: student.Prodi },
+    mataKuliah: courses.filter((row) => !programId || row.ProgramID === programId).map((row) => ({
+      id: row.ID, kode: row.KodeMK, nama: row.NamaMatakuliah, sks: row.SKS,
+    })),
+    logbooks: logs.map(toLogbook).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)),
+    laporan: reports.map(toLaporan),
+  };
+}
+
+async function review(db, reviewer, { action, type, id, catatan }) {
+  if (!["laporan", "logbook"].includes(type) ||
+      !(typeof id === "string" && id.trim() || typeof id === "number" && Number.isSafeInteger(id))) {
+    throw new ReviewerError("Jenis atau ID data tidak valid.", "VALIDATION");
+  }
+  const revisi = action === "reviewRevisi";
+  if (revisi && (typeof catatan !== "string" || !catatan.trim())) {
+    throw new ReviewerError("Catatan revisi tidak boleh kosong.", "VALIDATION");
+  }
+  const table = type === "laporan" ? "Laporan" : "Logbook";
+  const row = result(await db.from(table).select("ID,NIM,Status").eq("ID", id).maybeSingle());
+  if (!row) throw new ReviewerError("Data tidak ditemukan.", "NOT_FOUND");
+  await requireAssignment(db, reviewer, row.NIM);
+  const mentor = reviewer.role === "mentor";
+  if (!revisi && row.Status !== reviewer.config.pending) {
+    throw new ReviewerError("Status saat ini tidak memerlukan persetujuan Anda.", "FORBIDDEN");
+  }
+  const patch = {
+    Status: revisi ? (mentor ? "Revisi Mentor" : "Revisi DPL")
+      : (mentor ? reviewerRoles.dpl.pending : "Disetujui"),
+    DiperbaruiPada: new Date().toISOString(),
+  };
+  if (revisi) patch.CatatanRevisi = catatan;
+  let update = db.from(table).update(patch).eq("ID", row.ID).eq("NIM", row.NIM);
+  update = row.Status === null ? update.is("Status", null) : update.eq("Status", row.Status);
+  const saved = result(await update.select("ID").maybeSingle());
+  if (!saved) throw new ReviewerError("Status sudah berubah. Muat ulang dan coba lagi.", "CONFLICT");
+  return { id: saved.ID };
+}
+
+export function createReviewerHandler(db, secret) {
+  let key;
+  function response(value, status = 200) {
+    return Response.json(value, { status, headers: cors });
+  }
+  return async function handle(request) {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method !== "POST") return response({ ok: false, message: "Gunakan POST." }, 405);
+    try {
+      const body = await request.json().catch(() => null);
+      if (!body || !["getReviewerQueue", "getMahasiswaDetailForReviewer", "reviewApprove", "reviewRevisi"].includes(body.action)) {
+        throw new ReviewerError("Aksi reviewer tidak dikenali.", "VALIDATION");
+      }
+      if (!secret) throw new Error("REVIEWER_TOKEN_SECRET belum disetel.");
+      key ??= crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+      const reviewer = await authenticate(db, key, body.token);
+      let data;
+      switch (body.action) {
+        case "getReviewerQueue": data = await queue(db, reviewer); break;
+        case "getMahasiswaDetailForReviewer": data = await detail(db, reviewer, body.nim); break;
+        default: data = await review(db, reviewer, body);
+      }
+      return response({ ok: true, data });
+    } catch (error) {
+      if (error instanceof ReviewerError) {
+        return response({ ok: false, message: error.message, code: error.code });
+      }
+      console.error(error.message, error.cause?.code || "");
+      return response({ ok: false, message: "Layanan reviewer gagal memproses permintaan.", code: "EXCEPTION" });
+    }
+  };
+}
