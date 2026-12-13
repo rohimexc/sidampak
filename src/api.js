@@ -160,11 +160,14 @@ function cacheClearPrefix(prefix) {
  * SELALU resolve dengan data fresh dari server (bukan cache), supaya
  * pemanggil yang butuh data pasti-terbaru (mis. sebelum submit) tetap aman.
  */
-async function swr(key, fetcher, { onCacheHit, maxAgeMs = 5 * 60 * 1000 } = {}) {
+async function swr(key, fetcher, { onCacheHit, maxAgeMs = 5 * 60 * 1000, skipIfFresh = false } = {}) {
   const cached = cacheGet(key, maxAgeMs);
-  if (cached !== null && onCacheHit) {
-    // Beri render instan ke UI sebelum menunggu network.
-    onCacheHit(cached);
+  if (cached !== null) {
+    if (onCacheHit) {
+      // Beri render instan ke UI sebelum menunggu network.
+      onCacheHit(cached);
+    }
+    if (skipIfFresh) return cached;
   }
   const fresh = await fetcher();
   cacheSet(key, fresh);
@@ -377,6 +380,7 @@ export const api = {
     }, {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 24 * 60 * 60 * 1000, // 24 jam
+      skipIfFresh: true,
     }),
 
   // Saran (datalist) Nama Program & Nama Mitra di ProfileSetupView,
@@ -388,6 +392,7 @@ export const api = {
     swr('programSuggestions', () => apiGet('getProgramSuggestions'), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 24 * 60 * 60 * 1000, // 24 jam
+      skipIfFresh: true,
     }),
 
   // Daftar referensi Dosen (tabel Supabase "datadosen") untuk
@@ -432,6 +437,7 @@ export const api = {
     }, {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 24 * 60 * 60 * 1000, // 24 jam
+      skipIfFresh: true,
     }),
   // --- Kelola data dosen referensi (KHUSUS Admin Fakultas) --- Baca
   // (getDosenList di atas) langsung ke Supabase; tulis (tambah/edit)
@@ -564,6 +570,7 @@ export const api = {
     swr(`superAdminMeta_${token}`, () => apiGet('getSuperAdminMeta', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 24 * 60 * 60 * 1000,
+      skipIfFresh: true,
     }),
 
   // --- Master Data: Fakultas ---

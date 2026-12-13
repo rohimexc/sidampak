@@ -3462,14 +3462,14 @@ export default function App() {
   }, []);
 
   // Daftar referensi Dosen (tabel Supabase "datadosen") untuk form DPL
-  // di ProfileSetupView -- gagal diam-diam tidak fatal, SearchableSelect
-  // tetap bisa dipakai sebagai input teks bebas kalau daftar ini kosong
-  // (cuma kehilangan fitur pencarian/autocomplete, bukan error).
+  // di ProfileSetupView -- hanya dimuat saat mahasiswa membuka halaman
+  // setup profil agar tidak memboroskan egress di halaman login/dashboard.
   useEffect(() => {
+    if (view !== 'setup' || dosenList.length > 0) return;
     api.getDosenList({ onCacheHit: setDosenList })
       .then(setDosenList)
       .catch(() => {});
-  }, []);
+  }, [view, dosenList.length]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

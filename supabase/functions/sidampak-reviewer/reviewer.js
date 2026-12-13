@@ -35,22 +35,26 @@ function result(response) {
   return response.data;
 }
 
-async function readRows(db, table, filter) {
+async function readRows(db, table, filter, selectFields = fields[table]) {
   const order = table === "Mahasiswa" ? "NIM" : "ID";
   const rows = [];
   const size = 100; // Cocok dengan batas respons PostgREST standar.
   for (let offset = 0; ; offset += size) {
-    const page = result(await filter(db.from(table).select(fields[table]))
+    const page = result(await filter(db.from(table).select(selectFields))
       .order(order).range(offset, offset + size - 1));
     rows.push(...page);
     if (page.length < size) return rows;
   }
 }
 
-async function readStudents(db, table, nims) {
+async function readStudents(db, table, nims, selectFields = fields[table], extraFilter = null) {
   const rows = [];
   for (let i = 0; i < nims.length; i += 50) {
-    rows.push(...await readRows(db, table, (query) => query.in("NIM", nims.slice(i, i + 50))));
+    const batch = nims.slice(i, i + 50);
+    rows.push(...await readRows(db, table, (query) => {
+      const q = query.in("NIM", batch);
+      return extraFilter ? extraFilter(q) : q;
+    }, selectFields));
   }
   return rows;
 }
@@ -101,10 +105,13 @@ async function queue(db, reviewer) {
   const { role, identifier, config, nama } = reviewer;
   const relations = await readRows(db, "Pembimbing", (q) => q.eq(config.relation, identifier));
   const nims = [...new Set(relations.map((row) => row.NIM))];
-  const [students, logs, reports, documents, courses, assignments] = await Promise.all(
-    ["Mahasiswa", "Logbook", "Laporan", "DokumenPendukung", "MkRekognisi", "MahasiswaProgram"]
+  const [students, logSummaryRows, pendingLogRows, reports, documents, courses, assignments] = await Promise.all([
+    readStudents(db, "Mahasiswa", nims),
+    readStudents(db, "Logbook", nims, "ID,NIM,Status,PemetaanMatkul"),
+    readStudents(db, "Logbook", nims, fields.Logbook, (q) => q.eq("Status", config.pending)),
+    ...["Laporan", "DokumenPendukung", "MkRekognisi", "MahasiswaProgram"]
       .map((table) => readStudents(db, table, nims)),
-  );
+  ]);
   const programIds = [...new Set(assignments.map((row) => row.ProgramID).filter(Boolean))];
   const programs = [];
   for (let i = 0; i < programIds.length; i += 50) {
@@ -115,8 +122,8 @@ async function queue(db, reviewer) {
   const pending = (row) => row.Status === config.pending;
   return {
     reviewer: role === "mentor" ? { role, nama, email: identifier } : { role, nama, nuptk: identifier },
-    mahasiswa: buildSummary(students, logs, reports, documents, assignments, courses, programs),
-    pendingLogs: logs.filter(pending).map((row) => {
+    mahasiswa: buildSummary(students, logSummaryRows, reports, documents, assignments, courses, programs),
+    pendingLogs: pendingLogRows.map((row) => {
       const log = toLogbook(row);
       log.pemetaanMk = log.pemetaanMk.map(({ kodeMk, jam }) => ({
         kodeMk, jam, nama: courseNames.get(JSON.stringify([row.NIM, kodeMk])) || kodeMk,
