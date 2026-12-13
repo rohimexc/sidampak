@@ -1,0 +1,629 @@
+import { arrayValue, buildMahasiswaSummaryList } from "./summary.js";
+
+const SUPER_ADMIN_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const ADMIN_LIST_MAX_PAGE_SIZE = 50;
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store",
+};
+
+class AdminError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function result(response) {
+  if (response.error) throw new Error("Operasi database gagal.", { cause: response.error });
+  return response.data;
+}
+
+async function readRows(db, table, filter = (q) => q, selectFields = "*") {
+  const order = table === "Mahasiswa" ? "NIM" : (table === "Dosen" ? "NUPTK" : (table === "Mentor" ? "Email" : "ID"));
+  const rows = [];
+  const size = 1000;
+  for (let offset = 0; ; offset += size) {
+    const page = result(
+      await filter(db.from(table).select(selectFields)).order(order).range(offset, offset + size - 1),
+    );
+    rows.push(...(page || []));
+    if (!page || page.length < size) return rows;
+  }
+}
+
+async function readByNims(db, table, nims, selectFields = "*") {
+  if (!nims || nims.length === 0) return [];
+  const unique = [...new Set(nims.filter(Boolean))];
+  const rows = [];
+  for (let i = 0; i < unique.length; i += 100) {
+    const batch = unique.slice(i, i + 100);
+    rows.push(...await readRows(db, table, (q) => q.in("NIM", batch), selectFields));
+  }
+  return rows;
+}
+
+function base64UrlDecodeToBytes(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (value.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function base64UrlEncodeBytes(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function buildAdminToken(key, payload) {
+  const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+  const payloadPart = base64UrlEncodeBytes(payloadBytes);
+  const sigBuffer = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadPart));
+  const sigPart = base64UrlEncodeBytes(new Uint8Array(sigBuffer));
+  return `${payloadPart}.${sigPart}`;
+}
+
+async function parseAdminToken(key, token) {
+  if (!token || typeof token !== "string") {
+    throw new AdminError("Token kosong.", "INVALID_TOKEN");
+  }
+  const parts = token.split(".");
+  if (parts.length !== 2) {
+    throw new AdminError("Format token tidak valid.", "INVALID_TOKEN");
+  }
+  const [payloadPart, signaturePart] = parts;
+  let sigBytes;
+  try {
+    sigBytes = base64UrlDecodeToBytes(signaturePart);
+  } catch {
+    throw new AdminError("Format tanda tangan token tidak valid.", "INVALID_TOKEN");
+  }
+  const verified = await crypto.subtle.verify("HMAC", key, sigBytes, new TextEncoder().encode(payloadPart));
+  if (!verified) {
+    throw new AdminError("Tanda tangan token tidak cocok (link mungkin sudah diubah/tidak sah).", "INVALID_TOKEN");
+  }
+  let payload;
+  try {
+    const jsonText = new TextDecoder("utf-8", { fatal: true }).decode(base64UrlDecodeToBytes(payloadPart));
+    payload = JSON.parse(jsonText);
+  } catch {
+    throw new AdminError("Isi token tidak bisa dibaca.", "INVALID_TOKEN");
+  }
+  if (!payload || !payload.role || !payload.scope) {
+    throw new AdminError("Isi token tidak lengkap.", "INVALID_TOKEN");
+  }
+  if (!["koprodi", "admin_fakultas", "admin_universitas"].includes(payload.role)) {
+    throw new AdminError("Role token tidak dikenali.", "INVALID_TOKEN");
+  }
+  return payload;
+}
+
+async function verifyAdminAksesToken(db, key, token) {
+  const payload = await parseAdminToken(key, token);
+  if (payload.role !== "koprodi" && payload.role !== "admin_fakultas") {
+    throw new AdminError("Token ini bukan token Koprodi/Admin Fakultas.", "INVALID_TOKEN");
+  }
+  if (!payload.id) {
+    throw new AdminError("Token versi lama tanpa ID tidak lagi didukung.", "INVALID_TOKEN");
+  }
+  const row = result(await db.from("AdminAkses").select("ID,Nama,Role,Scope,WhatsApp").eq("ID", payload.id).maybeSingle());
+  if (!row) {
+    throw new AdminError("Akses tautan ini sudah dicabut oleh Admin Universitas.", "INVALID_TOKEN");
+  }
+  return {
+    role: row.Role || payload.role,
+    scope: row.Scope || payload.scope,
+    nama: row.Nama || payload.nama || "",
+    wa: row.WhatsApp || "",
+    id: row.ID,
+  };
+}
+
+async function verifySuperAdminToken(db, key, token) {
+  const payload = await parseAdminToken(key, token);
+  if (payload.role !== "admin_universitas") {
+    throw new AdminError("Token ini bukan token Admin Universitas.", "INVALID_TOKEN");
+  }
+  if (payload.exp && Date.now() > payload.exp) {
+    throw new AdminError("Sesi sudah berakhir, silakan login ulang.", "INVALID_TOKEN");
+  }
+  const row = result(await db.from("AdminUniversitas").select("ID,Nama").eq("ID", payload.id).maybeSingle());
+  if (!row) {
+    throw new AdminError("Akses Admin Universitas untuk akun ini sudah dicabut.", "INVALID_TOKEN");
+  }
+  return {
+    role: "admin_universitas",
+    scope: "Universitas Tadulako",
+    nama: row.Nama || payload.nama || "",
+    id: row.ID,
+  };
+}
+
+async function verifyAnyAdminToken(db, key, token) {
+  const payload = await parseAdminToken(key, token);
+  if (payload.role === "admin_universitas") {
+    return verifySuperAdminToken(db, key, token);
+  }
+  return verifyAdminAksesToken(db, key, token);
+}
+
+async function getActiveTahunAjaranId(db) {
+  const row = result(await db.from("TahunAjaran").select("ID").eq("StatusAktif", "Aktif").limit(1).maybeSingle());
+  return row ? row.ID : "";
+}
+
+async function fetchSummaryInputsForMahasiswa(db, mahasiswaRows) {
+  const nims = mahasiswaRows.map((m) => m.NIM);
+  const [mpRows, mkRows, logbookRows, laporanRows, pembimbingRows, dokumenRows, programRows, mentorRows, dosenRows] =
+    await Promise.all([
+      readByNims(db, "MahasiswaProgram", nims, "ID,NIM,ProgramID,Mitra,Lokasi,TanggalMulaiTugas,TanggalSelesaiTugas"),
+      readByNims(db, "MkRekognisi", nims, "ID,NIM,ProgramID,KodeMK,NamaMatakuliah,SKS"),
+      readByNims(db, "Logbook", nims, "ID,NIM,Tanggal,Status,PemetaanMatkul"),
+      readByNims(db, "Laporan", nims, "ID,NIM,FileLink,Status"),
+      readByNims(db, "Pembimbing", nims, "ID,NIM,MentorEmail,DosenNUPTK"),
+      readByNims(db, "DokumenPendukung", nims, "ID,NIM,TahunAjaranID,LinkSuratTugas,LinkSkDpl,LinkKerjasama,LinkRps,LinkKrs"),
+      readRows(db, "Program", (q) => q, "ID,JenisProgram,NamaProgram"),
+      readRows(db, "Mentor", (q) => q, "Email,Nama,WhatsApp"),
+      readRows(db, "Dosen", (q) => q, "NUPTK,Nama,WhatsApp,Email"),
+    ]);
+  return buildMahasiswaSummaryList(mahasiswaRows, {
+    mpRows,
+    mkRows,
+    logbookRows,
+    laporanRows,
+    pembimbingRows,
+    dokumenRows,
+    programRows,
+    mentorRows,
+    dosenRows,
+  });
+}
+
+function toLogbookObject(row) {
+  return {
+    id: row.ID,
+    tanggal: row.Tanggal,
+    kegiatan: row.Kegiatan ? String(row.Kegiatan).split("|") : [],
+    durasi: row.Durasi,
+    deskripsi: row.Deskripsi,
+    pemetaanMk: arrayValue(row.PemetaanMatkul),
+    foto: arrayValue(row.FotoLinks),
+    status: row.Status,
+    catatanRevisi: row.CatatanRevisi || "",
+  };
+}
+
+async function handleLogin(db, key, supabaseUrl, anonKey, body) {
+  const email = body.email ? String(body.email).trim() : "";
+  const password = body.password ? String(body.password) : "";
+  if (!email || !password) throw new AdminError("Email dan kata sandi wajib diisi.", "VALIDATION");
+
+  const res = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: anonKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !data.user) {
+    const msg = (data && (data.error_description || data.msg)) || "Email atau kata sandi salah.";
+    throw new AdminError(msg, "INVALID_CREDENTIALS");
+  }
+
+  const authUserId = data.user.id;
+  const authEmail = data.user.email;
+  const whitelisted = result(await db.from("AdminUniversitas").select("ID,Nama").eq("ID", authUserId).maybeSingle());
+  if (!whitelisted) {
+    throw new AdminError("Akun ini belum diberi akses Admin Universitas. Hubungi pengelola sistem.", "FORBIDDEN");
+  }
+
+  const namaAdmin = whitelisted.Nama || authEmail;
+  const token = await buildAdminToken(key, {
+    role: "admin_universitas",
+    scope: "Universitas Tadulako",
+    nama: namaAdmin,
+    id: authUserId,
+    exp: Date.now() + SUPER_ADMIN_TOKEN_TTL_MS,
+  });
+
+  return { token, nama: namaAdmin, email: authEmail };
+}
+
+async function handleGetAdminFakultasData(db, key, body) {
+  const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
+  const tahunAjaranId = body.tahunAjaranId || "";
+  const scopeColumn = tokenInfo.role === "koprodi" ? "Prodi" : "Fakultas";
+
+  const [mahasiswaRows, tahunAjaranRows, tahunAjaranAktifId] = await Promise.all([
+    readRows(db, "Mahasiswa", (q) => {
+      let query = q.eq(scopeColumn, tokenInfo.scope);
+      if (tahunAjaranId) query = query.eq("TahunAjaranID", tahunAjaranId);
+      return query;
+    }),
+    readRows(db, "TahunAjaran", (q) => q, "ID,NamaTahunAjaran"),
+    getActiveTahunAjaranId(db),
+  ]);
+
+  const summary = await fetchSummaryInputsForMahasiswa(db, mahasiswaRows);
+  return {
+    scope: { role: tokenInfo.role, nama: tokenInfo.nama, wa: tokenInfo.wa, scopeName: tokenInfo.scope },
+    tahunAjaranAktifId,
+    tahunAjaranList: tahunAjaranRows.map((r) => ({ id: r.ID, label: r.NamaTahunAjaran })),
+    prodiOptions: summary.prodiOptions,
+    mahasiswa: summary.mahasiswa,
+  };
+}
+
+async function handleGetMahasiswaDetailForAdmin(db, key, body) {
+  const nim = body.nim;
+  if (!nim) throw new AdminError("NIM wajib diisi.", "VALIDATION");
+  const tokenInfo = await verifyAnyAdminToken(db, key, body.token);
+
+  const mhs = result(await db.from("Mahasiswa").select("*").eq("NIM", nim).maybeSingle());
+  if (!mhs) throw new AdminError("Mahasiswa tidak ditemukan.", "NOT_FOUND");
+
+  if (tokenInfo.role !== "admin_universitas") {
+    const scopeValue = tokenInfo.role === "koprodi" ? mhs.Prodi : mhs.Fakultas;
+    if (scopeValue !== tokenInfo.scope) {
+      throw new AdminError("Mahasiswa ini di luar cakupan akses Anda.", "FORBIDDEN");
+    }
+  }
+
+  const [mpRows, pbRow, logbookRows, laporanRow, docRows] = await Promise.all([
+    readRows(db, "MahasiswaProgram", (q) => q.eq("NIM", nim)),
+    result(await db.from("Pembimbing").select("*").eq("NIM", nim).limit(1).maybeSingle()),
+    readRows(db, "Logbook", (q) => q.eq("NIM", nim)),
+    result(await db.from("Laporan").select("*").eq("NIM", nim).limit(1).maybeSingle()),
+    readRows(db, "DokumenPendukung", (q) => q.eq("NIM", nim)),
+  ]);
+
+  const mpRow = mpRows.at(-1) || null;
+  const programId = mpRow ? mpRow.ProgramID : "";
+  const tahunAjaranId = mhs.TahunAjaranID || "";
+
+  const [program, mkRows, mentor, dosen] = await Promise.all([
+    programId ? result(await db.from("Program").select("*").eq("ID", programId).maybeSingle()) : null,
+    readRows(db, "MkRekognisi", (q) => {
+      let query = q.eq("NIM", nim);
+      if (programId) query = query.eq("ProgramID", programId);
+      return query;
+    }),
+    pbRow?.MentorEmail ? result(await db.from("Mentor").select("*").eq("Email", pbRow.MentorEmail).maybeSingle()) : null,
+    pbRow?.DosenNUPTK ? result(await db.from("Dosen").select("*").eq("NUPTK", pbRow.DosenNUPTK).maybeSingle()) : null,
+  ]);
+
+  const docMatch = docRows.find((d) => !tahunAjaranId || d.TahunAjaranID === tahunAjaranId) || docRows.at(-1) || null;
+  const dokumen = {
+    suratTugas: docMatch?.LinkSuratTugas || "",
+    skDpl: docMatch?.LinkSkDpl || "",
+    kerjasama: docMatch?.LinkKerjasama || "",
+    rps: docMatch?.LinkRps || "",
+    krs: docMatch?.LinkKrs || "",
+  };
+
+  const mataKuliah = mkRows.map((r) => ({ id: r.ID, kode: r.KodeMK, nama: r.NamaMatakuliah, sks: r.SKS }));
+  const profile = {
+    nim: mhs.NIM,
+    nama: mhs.Nama,
+    wa: mhs.WhatsApp,
+    email: mhs.Email,
+    prodi: mhs.Prodi,
+    fakultas: mhs.Fakultas,
+    programId,
+    tahunAjaranId,
+    jenisProgram: program ? program.JenisProgram : "",
+    namaProgram: program ? program.NamaProgram : "",
+    mitra: mpRow ? mpRow.Mitra : "",
+    lokasi: mpRow ? mpRow.Lokasi : "",
+    tglAwal: mpRow ? mpRow.TanggalMulaiTugas : "",
+    tglAkhir: mpRow ? mpRow.TanggalSelesaiTugas : "",
+    mataKuliah,
+    mentorNama: mentor ? mentor.Nama : "",
+    mentorJabatan: mentor ? mentor.Jabatan : "",
+    mentorWa: mentor ? mentor.WhatsApp : "",
+    mentorEmail: mentor ? mentor.Email : "",
+    dplNama: dosen ? dosen.Nama : "",
+    dplNuptk: dosen ? dosen.NUPTK : "",
+    dplJabatan: dosen ? dosen.Jabatan : "",
+    dplWa: dosen ? dosen.WhatsApp : "",
+    dplEmail: dosen ? dosen.Email : "",
+    dokumen,
+  };
+
+  const logbooks = logbookRows.map(toLogbookObject).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+  const laporan = laporanRow
+    ? {
+        id: laporanRow.ID,
+        tanggal: laporanRow.Tanggal,
+        fileName: laporanRow.NamaFile,
+        fileLink: laporanRow.FileLink,
+        status: laporanRow.Status,
+        catatanRevisi: laporanRow.CatatanRevisi || "",
+      }
+    : null;
+
+  const mkProgress = mataKuliah.map((mk) => {
+    const targetHours = (parseInt(mk.sks, 10) || 0) * 45;
+    const currentHours = logbooks.reduce((total, lb) => {
+      if (lb.status === "Draf") return total;
+      const mapped = (lb.pemetaanMk || []).find((p) => (p.kodeMk && p.kodeMk === mk.kode) || (p.mkId && p.mkId === mk.id));
+      return total + (mapped ? Number(mapped.jam) || 0 : 0);
+    }, 0);
+    const percentage = targetHours > 0 ? Math.min(100, Math.round((currentHours / targetHours) * 100)) : 0;
+    return { id: mk.id, kode: mk.kode, nama: mk.nama, sks: mk.sks, targetHours, currentHours, percentage };
+  });
+
+  return { profile, mkProgress, logbooks, laporan };
+}
+
+async function handleAdminFakultasGetKoprodiList(db, key, body) {
+  const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
+  if (tokenInfo.role !== "admin_fakultas") {
+    throw new AdminError("Hanya Admin Fakultas yang bisa melihat daftar Koprodi.", "FORBIDDEN");
+  }
+  const [prodiRows, allKoprodi] = await Promise.all([
+    readRows(db, "Prodi", (q) => q.eq("NamaFakultas", tokenInfo.scope), "NamaProdi"),
+    readRows(db, "AdminAkses", (q) => q.eq("Role", "koprodi"), "ID,Nama,Scope,WhatsApp,DibuatPada"),
+  ]);
+  const prodiSet = new Set(prodiRows.map((p) => p.NamaProdi));
+  return allKoprodi
+    .filter((r) => prodiSet.has(r.Scope))
+    .map((r) => ({ id: r.ID, nama: r.Nama, prodi: r.Scope, wa: r.WhatsApp, dibuatPada: r.DibuatPada }))
+    .sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
+}
+
+async function handleGetSuperAdminRingkasan(db, key, body) {
+  await verifySuperAdminToken(db, key, body.token);
+  const { data, error } = await db.rpc("get_super_admin_ringkasan");
+  if (error) throw new Error("RPC get_super_admin_ringkasan gagal.", { cause: error });
+  return data || {};
+}
+
+async function handleGetSuperAdminMeta(db, key, body) {
+  await verifySuperAdminToken(db, key, body.token);
+  const [taRows, fakRows, tahunAjaranAktifId] = await Promise.all([
+    readRows(db, "TahunAjaran", (q) => q, "ID,NamaTahunAjaran,StatusAktif"),
+    readRows(db, "Fakultas", (q) => q, "NamaFakultas"),
+    getActiveTahunAjaranId(db),
+  ]);
+  return {
+    tahunAjaranAktifId,
+    tahunAjaranList: taRows.map((r) => ({ id: r.ID, label: r.NamaTahunAjaran, aktif: r.StatusAktif === "Aktif" })),
+    fakultasOptions: fakRows.map((r) => r.NamaFakultas).sort((a, b) => a.localeCompare(b, "id")),
+  };
+}
+
+function applyMahasiswaFilters(query, { tahunAjaranId, fakultas, prodi, nim, search }) {
+  let q = query;
+  if (tahunAjaranId) q = q.eq("TahunAjaranID", tahunAjaranId);
+  if (fakultas) q = q.eq("Fakultas", fakultas);
+  if (prodi) q = q.eq("Prodi", prodi);
+  if (nim) q = q.eq("NIM", nim);
+  if (search) {
+    const clean = String(search).trim().replace(/[,()%*]/g, " ");
+    if (clean) q = q.or(`Nama.ilike.%${clean}%,NIM.ilike.%${clean}%`);
+  }
+  return q;
+}
+
+async function handleGetSuperAdminData(db, key, body) {
+  const tokenInfo = await verifySuperAdminToken(db, key, body.token);
+  const [taRows, tahunAjaranAktifId] = await Promise.all([
+    readRows(db, "TahunAjaran", (q) => q, "ID,NamaTahunAjaran,StatusAktif"),
+    getActiveTahunAjaranId(db),
+  ]);
+  const tahunAjaranList = taRows.map((r) => ({ id: r.ID, label: r.NamaTahunAjaran, aktif: r.StatusAktif === "Aktif" }));
+
+  if (body.page) {
+    const page = Math.max(1, parseInt(body.page, 10) || 1);
+    const pageSize = Math.min(ADMIN_LIST_MAX_PAGE_SIZE, Math.max(1, parseInt(body.pageSize, 10) || 20));
+    const offset = (page - 1) * pageSize;
+
+    const [fakRows, prodiRows, mhsRes] = await Promise.all([
+      readRows(db, "Fakultas", (q) => q, "NamaFakultas"),
+      readRows(db, "Prodi", (q) => q, "NamaProdi,NamaFakultas"),
+      applyMahasiswaFilters(db.from("Mahasiswa").select("*", { count: "exact" }), body)
+        .order("NIM", { ascending: true })
+        .range(offset, offset + pageSize - 1),
+    ]);
+    if (mhsRes.error) throw new Error("Gagal memuat mahasiswa.", { cause: mhsRes.error });
+
+    const rows = mhsRes.data || [];
+    const totalCount = mhsRes.count ?? rows.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const summary = rows.length > 0 ? await fetchSummaryInputsForMahasiswa(db, rows) : { mahasiswa: [] };
+
+    return {
+      admin: { nama: tokenInfo.nama },
+      tahunAjaranAktifId,
+      tahunAjaranList,
+      fakultasOptions: fakRows.map((r) => r.NamaFakultas).sort((a, b) => a.localeCompare(b, "id")),
+      prodiOptions: prodiRows
+        .map((r) => ({ nama: r.NamaProdi, fakultas: r.NamaFakultas }))
+        .sort((a, b) => a.nama.localeCompare(b.nama, "id")),
+      mahasiswa: summary.mahasiswa,
+      page,
+      pageSize,
+      totalMahasiswa: totalCount,
+      totalPages,
+    };
+  }
+
+  const mahasiswaRows = await readRows(db, "Mahasiswa", (q) => applyMahasiswaFilters(q, body));
+  const summary = await fetchSummaryInputsForMahasiswa(db, mahasiswaRows);
+  const fakultasSet = [...new Set(mahasiswaRows.map((m) => m.Fakultas).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
+
+  return {
+    admin: { nama: tokenInfo.nama },
+    tahunAjaranAktifId,
+    tahunAjaranList,
+    fakultasOptions: fakultasSet,
+    prodiOptions: summary.prodiOptions,
+    mahasiswa: summary.mahasiswa,
+  };
+}
+
+async function handleGetSuperAdminItemList(db, key, body, kind) {
+  await verifySuperAdminToken(db, key, body.token);
+  const page = Math.max(1, parseInt(body.page, 10) || 1);
+  const pageSize = Math.min(ADMIN_LIST_MAX_PAGE_SIZE, Math.max(1, parseInt(body.pageSize, 10) || 20));
+  const offset = (page - 1) * pageSize;
+
+  const mhsRes = await applyMahasiswaFilters(db.from("Mahasiswa").select("NIM,Nama,Prodi,Fakultas", { count: "exact" }), body)
+    .order("NIM", { ascending: true })
+    .range(offset, offset + pageSize - 1);
+  if (mhsRes.error) throw new Error("Gagal memuat mahasiswa.", { cause: mhsRes.error });
+
+  const mhsRows = mhsRes.data || [];
+  const totalCount = mhsRes.count ?? mhsRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  if (mhsRows.length === 0) {
+    return { items: [], page, pageSize, totalMahasiswa: totalCount, totalPages };
+  }
+
+  const mhsByNim = new Map(mhsRows.map((m) => [m.NIM, m]));
+  const nimList = mhsRows.map((m) => m.NIM);
+  const table = kind === "logbook" ? "Logbook" : "Laporan";
+  let rows = await readRows(db, table, (q) => {
+    let query = q.in("NIM", nimList);
+    if (body.status) query = query.eq("Status", body.status);
+    return query;
+  });
+
+  const items = rows.map((r) => {
+    const m = mhsByNim.get(r.NIM);
+    if (kind === "logbook") {
+      return {
+        ...toLogbookObject(r),
+        nim: r.NIM,
+        mahasiswaNama: m ? m.Nama : "",
+        prodi: m ? m.Prodi : "",
+        fakultas: m ? m.Fakultas : "",
+      };
+    }
+    return {
+      id: r.ID,
+      nim: r.NIM,
+      tanggal: r.Tanggal,
+      fileName: r.NamaFile,
+      fileLink: r.FileLink,
+      status: r.Status,
+      catatanRevisi: r.CatatanRevisi || "",
+      mahasiswaNama: m ? m.Nama : "",
+      prodi: m ? m.Prodi : "",
+      fakultas: m ? m.Fakultas : "",
+    };
+  }).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+
+  return { items, page, pageSize, totalMahasiswa: totalCount, totalPages };
+}
+
+async function handleSuperAdminGetDplList(db, key, body) {
+  await verifySuperAdminToken(db, key, body.token);
+  const [dosenRows, pembimbingRows] = await Promise.all([
+    readRows(db, "Dosen", (q) => q, "NUPTK,Nama,Jabatan,WhatsApp,Email"),
+    readRows(db, "Pembimbing", (q) => q, "DosenNUPTK"),
+  ]);
+  const countByNuptk = {};
+  pembimbingRows.forEach((r) => {
+    if (r.DosenNUPTK) countByNuptk[r.DosenNUPTK] = (countByNuptk[r.DosenNUPTK] || 0) + 1;
+  });
+  return dosenRows
+    .map((d) => ({
+      nuptk: d.NUPTK,
+      nama: d.Nama,
+      jabatan: d.Jabatan,
+      wa: d.WhatsApp,
+      email: d.Email,
+      jumlahBimbingan: countByNuptk[d.NUPTK] || 0,
+    }))
+    .sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
+}
+
+async function handleSuperAdminGetAdminAkses(db, key, body) {
+  await verifySuperAdminToken(db, key, body.token);
+  const rows = await readRows(db, "AdminAkses", (q) => q, "ID,Nama,Role,Scope,WhatsApp,DibuatPada");
+  return rows.map((r) => ({
+    id: r.ID,
+    nama: r.Nama,
+    role: r.Role,
+    scope: r.Scope,
+    wa: r.WhatsApp,
+    dibuatPada: r.DibuatPada,
+  }));
+}
+
+export function createAdminHandler(db, secret, supabaseUrl, anonKey) {
+  let keyPromise;
+  function response(value, status = 200) {
+    return Response.json(value, { status, headers: cors });
+  }
+  return async function handle(request) {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method !== "POST") return response({ ok: false, message: "Gunakan POST." }, 405);
+    try {
+      const body = await request.json().catch(() => null);
+      if (!body || !body.action) {
+        throw new AdminError("Aksi admin tidak dikenali.", "VALIDATION");
+      }
+      if (!secret) throw new Error("ADMIN_TOKEN_SECRET belum disetel.");
+      keyPromise ??= crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["verify", "sign"],
+      );
+      const key = await keyPromise;
+      let data;
+      switch (body.action) {
+        case "adminUniversitasLogin":
+          data = await handleLogin(db, key, supabaseUrl, anonKey, body);
+          break;
+        case "getAdminFakultasData":
+          data = await handleGetAdminFakultasData(db, key, body);
+          break;
+        case "getMahasiswaDetailForAdmin":
+          data = await handleGetMahasiswaDetailForAdmin(db, key, body);
+          break;
+        case "adminFakultasGetKoprodiList":
+          data = await handleAdminFakultasGetKoprodiList(db, key, body);
+          break;
+        case "getSuperAdminRingkasan":
+          data = await handleGetSuperAdminRingkasan(db, key, body);
+          break;
+        case "getSuperAdminMeta":
+          data = await handleGetSuperAdminMeta(db, key, body);
+          break;
+        case "getSuperAdminData":
+          data = await handleGetSuperAdminData(db, key, body);
+          break;
+        case "getSuperAdminLogbookList":
+          data = await handleGetSuperAdminItemList(db, key, body, "logbook");
+          break;
+        case "getSuperAdminLaporanList":
+          data = await handleGetSuperAdminItemList(db, key, body, "laporan");
+          break;
+        case "superAdminGetDplList":
+          data = await handleSuperAdminGetDplList(db, key, body);
+          break;
+        case "superAdminGetAdminAkses":
+          data = await handleSuperAdminGetAdminAkses(db, key, body);
+          break;
+        default:
+          throw new AdminError("Aksi admin tidak dikenali: " + body.action, "VALIDATION");
+      }
+      return response({ ok: true, data });
+    } catch (error) {
+      if (error instanceof AdminError) {
+        return response({ ok: false, message: error.message, code: error.code });
+      }
+      console.error(error.message, error.cause?.code || "");
+      return response({ ok: false, message: "Layanan admin gagal memproses permintaan.", code: "EXCEPTION" });
+    }
+  };
+}

@@ -1442,19 +1442,12 @@ function handleGetReviewerQueue_(params) {
   nimList.forEach(function (n) { nimSet[n] = true; });
 
   let mahasiswaList = [], logbookRows = [], laporanRows = [], dokumenRows = [], mkRows = [];
-  let nimInFilter = null;
   if (nimList.length > 0) {
-    nimInFilter = inFilter_('NIM', nimList);
-    mahasiswaList = sheetToObjectsFiltered_('Mahasiswa', [nimInFilter]);
-    logbookRows = sheetToObjectsFiltered_('Logbook', [nimInFilter]);
-    laporanRows = sheetToObjectsFiltered_('Laporan', [nimInFilter]);
-    dokumenRows = sheetToObjectsFiltered_('DokumenPendukung', [nimInFilter]);
-    // Dipakai untuk mengisi nama MK di pendingLogs (lihat PATCH PEMETAAN MK
-    // di bawah) -- sheetToObjectsFiltered_ sudah di-cache per-request, jadi
-    // panggilan ini TIDAK menambah baca Sheets API ekstra (sheet 'MkRekognisi'
-    // ini juga dibaca lagi di dalam reviewerBuildMahasiswaRingkas_ untuk NIM
-    // yang sama, tapi kena cache yang sama).
-    mkRows = sheetToObjectsFiltered_('MkRekognisi', [nimInFilter]);
+    mahasiswaList = sheetToObjectsByNimChunked_('Mahasiswa', nimList);
+    logbookRows = sheetToObjectsByNimChunked_('Logbook', nimList);
+    laporanRows = sheetToObjectsByNimChunked_('Laporan', nimList);
+    dokumenRows = sheetToObjectsByNimChunked_('DokumenPendukung', nimList);
+    mkRows = sheetToObjectsByNimChunked_('MkRekognisi', nimList);
   }
 
   const mhsByNim = {};

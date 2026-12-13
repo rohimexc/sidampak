@@ -78,6 +78,15 @@ async function reviewerRequest(action, payload) {
   return data.data;
 }
 
+async function adminRequest(action, payload) {
+  const { data, error } = await supabase.functions.invoke('sidampak-admin', {
+    body: { action, ...payload },
+  });
+  if (error) throw new Error('Gagal menghubungi layanan admin.');
+  if (!data?.ok) throw new Error(data?.message || 'Permintaan admin gagal.');
+  return data.data;
+}
+
 // ---------------------------------------------------------------------
 // WARM-UP GAS — Google Apps Script "dingin" (belum ada instance aktif
 // untuk Web App ini) bisa butuh beberapa detik ekstra HANYA untuk start,
@@ -526,19 +535,16 @@ export const api = {
   // ---------------------------------------------------------------------
   getAdminFakultasData: (token, tahunAjaranId, opts = {}) =>
     swr(`adminFakultas_${token}_${tahunAjaranId || 'all'}`, () =>
-      apiGet('getAdminFakultasData', { token, tahunAjaranId: tahunAjaranId || '' }), {
+      adminRequest('getAdminFakultasData', { token, tahunAjaranId: tahunAjaranId || '' }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 5 * 60 * 1000,
     }),
 
   // Dipakai BERSAMA oleh AdminFakultasView.jsx (Koprodi/Admin Fakultas)
   // dan AdminUniversitasView.jsx (Admin Universitas) -- backend-nya
-  // (handleGetMahasiswaDetailForAdmin_ di AdminFakultas.gs) menerima
-  // ketiga jenis token lewat verifyAnyAdminToken_. TIDAK pakai cache SWR
-  // -- data logbook/laporan berubah cukup sering, lebih aman selalu
-  // fresh daripada berisiko menampilkan status basi ke admin.
+  // (sidampak-admin Edge Function) menerima ketiga jenis token.
   getMahasiswaDetailForAdmin: (nim, token) =>
-    apiGet('getMahasiswaDetailForAdmin', { nim, token }),
+    adminRequest('getMahasiswaDetailForAdmin', { nim, token }),
 
   // Koprodi ATAU Admin Fakultas mengedit Nama & WA akun MEREKA SENDIRI.
   // Membersihkan cache adminFakultas_ supaya header "Halo, {nama}"
@@ -552,7 +558,7 @@ export const api = {
   // --- Manajemen Koprodi oleh Admin Fakultas (BUKAN Admin Universitas)
   // -- backend menolak kalau token bukan role admin_fakultas. ---
   adminFakultasGetKoprodiList: (token, opts = {}) =>
-    swr(`adminFakultasKoprodiList_${token}`, () => apiGet('adminFakultasGetKoprodiList', { token }), {
+    swr(`adminFakultasKoprodiList_${token}`, () => adminRequest('adminFakultasGetKoprodiList', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 5 * 60 * 1000,
     }),
@@ -578,12 +584,12 @@ export const api = {
   // sendiri yang mengubahnya.
   // ---------------------------------------------------------------------
   adminUniversitasLogin: (email, password) =>
-    apiPost('adminUniversitasLogin', { email, password }),
+    adminRequest('adminUniversitasLogin', { email, password }),
 
   // Agregasi Tab Ringkasan langsung dari PostgreSQL RPC (hemat Egress, tidak
   // menarik ribuan baris mahasiswa mentah).
   getSuperAdminRingkasan: (token, opts = {}) =>
-    swr(`superAdminRingkasan_${token}`, () => apiGet('getSuperAdminRingkasan', { token }), {
+    swr(`superAdminRingkasan_${token}`, () => adminRequest('getSuperAdminRingkasan', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 5 * 60 * 1000,
       skipIfFresh: true,
@@ -605,7 +611,7 @@ export const api = {
   // walau datanya dipaginasi per halaman.
   getSuperAdminData: (token, { tahunAjaranId, fakultas, prodi, search, page, pageSize } = {}, opts = {}) =>
     swr(`superAdminData_${token}_${tahunAjaranId || 'all'}_${fakultas || 'all'}_${prodi || 'all'}_${search || 'none'}_p${page || 0}_${pageSize || 0}`, () =>
-      apiGet('getSuperAdminData', {
+      adminRequest('getSuperAdminData', {
         token,
         tahunAjaranId: tahunAjaranId || '',
         fakultas: fakultas || '',
@@ -625,7 +631,7 @@ export const api = {
   // untuk ini. Cache PANJANG (24 jam, sama seperti getMasterData) --
   // Fakultas/Tahun Ajaran jarang sekali berubah.
   getSuperAdminMeta: (token, opts = {}) =>
-    swr(`superAdminMeta_${token}`, () => apiGet('getSuperAdminMeta', { token }), {
+    swr(`superAdminMeta_${token}`, () => adminRequest('getSuperAdminMeta', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 24 * 60 * 60 * 1000,
       skipIfFresh: true,
@@ -698,7 +704,7 @@ export const api = {
   // Daftar akses cuma berubah saat generate/cabut/isi WA -- cache
   // sedang (10 menit), dibersihkan otomatis oleh ketiga aksi tsb.
   superAdminGetAdminAkses: (token, opts = {}) =>
-    swr(`superAdminAkses_${token}`, () => apiGet('superAdminGetAdminAkses', { token }), {
+    swr(`superAdminAkses_${token}`, () => adminRequest('superAdminGetAdminAkses', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 10 * 60 * 1000,
     }),
@@ -769,7 +775,7 @@ export const api = {
   // Daftar semua DPL + jumlah bimbingan -- cache sedang (10 menit),
   // dibersihkan otomatis oleh superAdminUpdateDosen di atas.
   superAdminGetDplList: (token, opts = {}) =>
-    swr(`superAdminDplList_${token}`, () => apiGet('superAdminGetDplList', { token }), {
+    swr(`superAdminDplList_${token}`, () => adminRequest('superAdminGetDplList', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 10 * 60 * 1000,
     }),
@@ -807,7 +813,7 @@ export const api = {
   // Universitas).
   getSuperAdminLogbookList: (token, { tahunAjaranId, fakultas, prodi, nim, status, page, pageSize } = {}, opts = {}) =>
     swr(`superAdminLogbook_${token}_${tahunAjaranId || 'all'}_${fakultas || 'all'}_${prodi || 'all'}_${nim || 'all'}_${status || 'all'}_p${page || 1}_${pageSize || 20}`, () =>
-      apiGet('getSuperAdminLogbookList', {
+      adminRequest('getSuperAdminLogbookList', {
         token,
         tahunAjaranId: tahunAjaranId || '',
         fakultas: fakultas || '',
@@ -822,7 +828,7 @@ export const api = {
     }),
   getSuperAdminLaporanList: (token, { tahunAjaranId, fakultas, prodi, nim, status, page, pageSize } = {}, opts = {}) =>
     swr(`superAdminLaporan_${token}_${tahunAjaranId || 'all'}_${fakultas || 'all'}_${prodi || 'all'}_${nim || 'all'}_${status || 'all'}_p${page || 1}_${pageSize || 20}`, () =>
-      apiGet('getSuperAdminLaporanList', {
+      adminRequest('getSuperAdminLaporanList', {
         token,
         tahunAjaranId: tahunAjaranId || '',
         fakultas: fakultas || '',

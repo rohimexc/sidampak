@@ -224,21 +224,44 @@ function computeTimeProgress_(tglAwal, tglAkhir) {
 // Solusi: pecah nimList jadi potongan kecil, query terpisah per potongan,
 // gabungkan hasilnya. Aman dipakai baik di atas Sheets maupun Supabase.
 // ===================================================================
-// Diperbesar dari 80 -> 200 (Juli 2026) setelah insiden kuota harian
-// UrlFetchApp habis -- setiap chunk = 1 panggilan urlfetch per tabel,
-// jadi memperbesar ukuran chunk secara langsung memotong jumlah
-// panggilan urlfetch per request (mis. fakultas 500 mahasiswa: dari
-// 7 chunk x 6 tabel = 42 panggilan, jadi 3 chunk x 6 tabel = 18
-// panggilan). 200 NIM per chunk masih aman jauh di bawah batas praktis
-// panjang URL (setiap NIM ~10-12 karakter, 200 NIM ~2500 karakter,
-// jauh di bawah batas ~8000 karakter yang biasa didukung UrlFetchApp).
-const NIM_CHUNK_SIZE_ = 200;
+// Batas panjang URL UrlFetchApp di Google Apps Script adalah ~2.048 karakter.
+// Karena itu chunking TIDAK boleh hanya mengandalkan jumlah NIM (200 NIM x
+// 11 karakter sudah >2.300 karakter dan memicu "Batas Terlampaui: Panjang
+// URL Pengambilan URL"). Kita batasi berdasarkan panjang karakter filter
+// aktual (maks 1.350 karakter) dan maks 100 NIM per batch agar selalu aman.
+const NIM_CHUNK_SIZE_ = 100;
+const NIM_FILTER_MAX_CHARS_ = 1350;
 
 function sheetToObjectsByNimChunked_(table, nimList) {
   if (!nimList || nimList.length === 0) return [];
+  const seen = {};
+  const uniqueNims = [];
+  nimList.forEach(function (n) {
+    const s = String(n || '');
+    if (s && !seen[s]) {
+      seen[s] = true;
+      uniqueNims.push(s);
+    }
+  });
+  if (uniqueNims.length === 0) return [];
+
   let allRows = [];
-  for (let i = 0; i < nimList.length; i += NIM_CHUNK_SIZE_) {
-    const chunk = nimList.slice(i, i + NIM_CHUNK_SIZE_);
+  let chunk = [];
+  let chunkLen = 0;
+
+  for (let i = 0; i < uniqueNims.length; i++) {
+    const nim = uniqueNims[i];
+    const encodedLen = encodeURIComponent(nim).length + (chunk.length > 0 ? 1 : 0);
+    if (chunk.length > 0 && (chunk.length >= NIM_CHUNK_SIZE_ || chunkLen + encodedLen > NIM_FILTER_MAX_CHARS_)) {
+      const rows = sheetToObjectsFiltered_(table, [inFilter_('NIM', chunk)]);
+      allRows = allRows.concat(rows);
+      chunk = [];
+      chunkLen = 0;
+    }
+    chunk.push(nim);
+    chunkLen += encodeURIComponent(nim).length + (chunk.length > 1 ? 1 : 0);
+  }
+  if (chunk.length > 0) {
     const rows = sheetToObjectsFiltered_(table, [inFilter_('NIM', chunk)]);
     allRows = allRows.concat(rows);
   }
