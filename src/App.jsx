@@ -982,6 +982,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   const [step, setStep] = useState(1);
   const [isSaving, setIsSaving] = useState(false); // khusus tombol "Simpan Berkas" (Bagian 4, lewat Apps Script)
   const [isReminding, setIsReminding] = useState(false);
+  const [dismissedInfo, setDismissedInfo] = useState({ step3Reminder: false, step3DplHelp: false, step4Docs: false });
   // isSavingStep: loading terpisah per bagian (1/2/3) -- masing-masing
   // punya tombol "Simpan Bagian Ini" sendiri yang langsung ke Supabase,
   // TIDAK saling mengunci tombol bagian lain.
@@ -1585,33 +1586,43 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
 
         {step === 3 && (
           <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
-            <div className="bg-amber-50 dark:bg-amber-900/20 p-5 rounded-[2rem] border border-amber-100 dark:border-amber-800/50 flex gap-4 items-start shadow-sm">
-              <Info className="w-6 h-6 text-amber-500 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-              <div className="text-sm text-amber-700 dark:text-amber-200 font-medium leading-relaxed space-y-2">
-                <p>
-                  Data ini akan digunakan untuk mengirimkan <b className="text-amber-900 dark:text-amber-100">tautan review</b> kepada Mentor/DPL melalui WhatsApp atau email. Pastikan seluruh data yang dimasukkan sudah benar, termasuk nomor WhatsApp dan alamat email yang aktif.
-                </p>
-                <div>
-                  <p className="font-bold text-amber-900 dark:text-amber-100 mb-1">Ketentuan Reminder:</p>
-                  <ul className="list-disc pl-5 space-y-1">
-                    <li>Reminder hanya dapat dikirim 1 kali dalam 3 × 24 jam oleh salah satu perwakilan mahasiswa bimbingan untuk masing-masing Mentor/DPL.</li>
-                    <li>Jika salah satu mahasiswa bimbingan telah mengirimkan reminder, mahasiswa lainnya tidak perlu mengirimkan kembali.</li>
-                    <li>
-                      Apabila setelah 3 × 24 jam tautan review belum diterima melalui WhatsApp maupun email Mentor/DPL, silakan{' '}
-                      <button
-                        type="button"
-                        onClick={handleSendReminder}
-                        disabled={isReminding}
-                        className="font-bold underline text-amber-900 dark:text-amber-100 hover:text-indigo-600 dark:hover:text-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed inline"
-                      >
-                        {isReminding ? 'mengirim reminder...' : 'kirim ulang reminder'}
-                      </button>{' '}
-                      setelah memastikan tidak ada kesalahan penulisan nomor WhatsApp dan alamat email.
-                    </li>
-                  </ul>
+            {!dismissedInfo.step3Reminder && (
+              <div className="bg-amber-50 dark:bg-amber-900/20 p-5 rounded-[2rem] border border-amber-100 dark:border-amber-800/50 flex gap-4 items-start shadow-sm">
+                <Info className="w-6 h-6 text-amber-500 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                <div className="flex-1 text-sm text-amber-700 dark:text-amber-200 font-medium leading-relaxed space-y-2">
+                  <p>
+                    Data ini akan digunakan untuk mengirimkan <b className="text-amber-900 dark:text-amber-100">tautan review</b> kepada Mentor/DPL melalui WhatsApp atau email. Pastikan seluruh data yang dimasukkan sudah benar, termasuk nomor WhatsApp dan alamat email yang aktif.
+                  </p>
+                  <div>
+                    <p className="font-bold text-amber-900 dark:text-amber-100 mb-1">Ketentuan Reminder:</p>
+                    <ul className="list-disc pl-5 space-y-1">
+                      <li>Reminder hanya dapat dikirim 1 kali dalam 3 × 24 jam oleh salah satu perwakilan mahasiswa bimbingan untuk masing-masing Mentor/DPL.</li>
+                      <li>Jika salah satu mahasiswa bimbingan telah mengirimkan reminder, mahasiswa lainnya tidak perlu mengirimkan kembali.</li>
+                      <li>
+                        Apabila setelah 3 × 24 jam tautan review belum diterima melalui WhatsApp maupun email Mentor/DPL, silakan{' '}
+                        <button
+                          type="button"
+                          onClick={handleSendReminder}
+                          disabled={isReminding}
+                          className="font-bold underline text-amber-900 dark:text-amber-100 hover:text-indigo-600 dark:hover:text-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed inline"
+                        >
+                          {isReminding ? 'mengirim reminder...' : 'kirim ulang reminder'}
+                        </button>{' '}
+                        setelah memastikan tidak ada kesalahan penulisan nomor WhatsApp dan alamat email.
+                      </li>
+                    </ul>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setDismissedInfo(prev => ({ ...prev, step3Reminder: true }))}
+                  aria-label="Tutup informasi"
+                  className="p-1.5 -mr-1 -mt-1 text-amber-500 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-800/40 rounded-xl transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            </div>
+            )}
 
             <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-5 flex items-center gap-2">
@@ -1646,20 +1657,30 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                   Nama & NUPTK DPL yang tinggal diisi mahasiswa -- dibuat
                   dengan encodeURIComponent supaya newline/spasi aman
                   ter-encode di URL. */}
-              <div className="-mt-2 mb-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex gap-3 items-start">
-                <Info className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5" />
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Jika Nama DPL-mu tidak ditemukan pada pilihan, silakan coba mencari dengan nama tanpa gelar terlebih dahulu. Jika masih juga tidak ditemukan, silakan menghubungi{' '}
-                  <a
-                    href={`https://wa.me/6285111355918?text=${encodeURIComponent('Dosen saya tidak ditemukan pada pilihan DPL di profil SIDAMPAK:\n\nNama Lengkap DPL:\nNUPTK DPL:')}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-2"
+              {!dismissedInfo.step3DplHelp && (
+                <div className="-mt-2 mb-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex gap-3 items-start">
+                  <Info className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0 mt-0.5" />
+                  <p className="flex-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Jika Nama DPL-mu tidak ditemukan pada pilihan, silakan coba mencari dengan nama tanpa gelar terlebih dahulu. Jika masih juga tidak ditemukan, silakan menghubungi{' '}
+                    <a
+                      href={`https://wa.me/6285111355918?text=${encodeURIComponent('Dosen saya tidak ditemukan pada pilihan DPL di profil SIDAMPAK:\n\nNama Lengkap DPL:\nNUPTK DPL:')}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 underline underline-offset-2"
+                    >
+                      WhatsApp Admin PMM UNTAD
+                    </a>.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setDismissedInfo(prev => ({ ...prev, step3DplHelp: true }))}
+                    aria-label="Tutup informasi"
+                    className="p-1 -mr-1 -mt-1 text-slate-400 dark:text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-lg transition-colors shrink-0"
                   >
-                    WhatsApp Admin PMM UNTAD
-                  </a>.
-                </p>
-              </div>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               <Input 
                 label="NUPTK (Otomatis)" 
@@ -1677,12 +1698,22 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
 
         {step === 4 && (
           <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
-            <div className="bg-emerald-50 dark:bg-emerald-900/20 p-5 rounded-[2rem] border border-emerald-100 dark:border-emerald-800/50 flex gap-4 items-start shadow-sm">
-              <FileText className="w-6 h-6 text-emerald-500 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-emerald-700 dark:text-emerald-200 font-medium leading-relaxed">
-                Unggah berkas pendukung administrasi Anda (Opsional). Pastikan semua berkas berformat <b className="text-emerald-900 dark:text-emerald-100">PDF</b> (Maks 5MB per file). Setiap berkas langsung diunggah begitu dipilih -- tidak perlu menunggu tombol "Selesai" di bawah.
-              </p>
-            </div>
+            {!dismissedInfo.step4Docs && (
+              <div className="bg-emerald-50 dark:bg-emerald-900/20 p-5 rounded-[2rem] border border-emerald-100 dark:border-emerald-800/50 flex gap-4 items-start shadow-sm">
+                <FileText className="w-6 h-6 text-emerald-500 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
+                <p className="flex-1 text-sm text-emerald-700 dark:text-emerald-200 font-medium leading-relaxed">
+                  Unggah berkas pendukung administrasi Anda (Opsional). Pastikan semua berkas berformat <b className="text-emerald-900 dark:text-emerald-100">PDF</b> (Maks 5MB per file). Setiap berkas langsung diunggah begitu dipilih -- tidak perlu menunggu tombol "Selesai" di bawah.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDismissedInfo(prev => ({ ...prev, step4Docs: true }))}
+                  aria-label="Tutup informasi"
+                  className="p-1.5 -mr-1 -mt-1 text-emerald-500 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-800/40 rounded-xl transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
 
             <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-5">
 
