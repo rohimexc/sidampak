@@ -17,6 +17,6 @@ import { createClient } from '@supabase/supabase-js';
 // Ganti 2 nilai di bawah dengan milik project Supabase Anda sendiri
 // (Project Settings -> API -> Project URL & anon public key).
 // =====================================================================
-const SUPABASE_URL = 'https://yofhzijkhsbrydftgtmn.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlvZmh6aWpraHNicnlkZnRndG1uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIxNTY5NjQsImV4cCI6MjA5NzczMjk2NH0.F47o2MjI9hekNc4kKEDQ-Q7YJWFd4TPYBt298jcC0Os';
+const SUPABASE_URL = 'https://mqgtsuvdhshsubjjoaer.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_yi9YttewviyQLbHvZuGI6w_wTztbHYn';
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);

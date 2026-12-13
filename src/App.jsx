@@ -11,7 +11,7 @@ import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import { api, session, localDrafts, theme, pingServer } from './api';
+import { api, session, localDrafts, theme, pingServer, DAILY_WRITE_WARNING } from './api';
 
 // --- MOCK DATA & CONSTANTS (yang TIDAK datang dari server) ---
 // Daftar ini dipakai sebagai fallback kalau getMasterData() belum selesai
@@ -273,18 +273,19 @@ const isValidEmailFormat = (email) => {
 const Toast = ({ message, type = 'success', onClose }) => {
   useEffect(() => {
     if (!message) return;
-    const timer = setTimeout(onClose, 3000);
+    const timer = setTimeout(onClose, type === 'warning' ? 8500 : 3000);
     return () => clearTimeout(timer);
-  }, [message, onClose]);
+  }, [message, type, onClose]);
 
   if (!message) return null;
 
   const isError = type === 'error';
+  const isWarning = type === 'warning';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-6 pointer-events-none">
       <div className="bg-slate-900 text-white px-5 py-4 rounded-2xl shadow-2xl text-sm font-medium flex items-center gap-3 border border-slate-700/50 backdrop-blur-md w-11/12 max-w-sm animate-in zoom-in-95 fade-in duration-200">
-        {isError ? <AlertCircle className="w-6 h-6 text-rose-400 shrink-0" /> : <CheckCircle className="w-6 h-6 text-emerald-400 shrink-0" />}
+        {isWarning ? <AlertCircle className="w-6 h-6 text-amber-300 shrink-0" /> : isError ? <AlertCircle className="w-6 h-6 text-rose-400 shrink-0" /> : <CheckCircle className="w-6 h-6 text-emerald-400 shrink-0" />}
         <span className="leading-tight">{message}</span>
       </div>
     </div>
@@ -3423,7 +3424,9 @@ export default function App() {
   // eksplisit (lihat theme.getInitial() di api.js).
   const [themeMode, setThemeMode] = useState(() => theme.getInitial());
 
-  const showToast = (message, type = 'success') => setToast({ message, type });
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type: message === DAILY_WRITE_WARNING ? 'warning' : type });
+  };
 
   // Setiap kali themeMode berubah: toggle class "dark" di elemen <html>
   // (supaya Tailwind dark: variant aktif di SELURUH halaman, bukan hanya
@@ -3493,17 +3496,16 @@ export default function App() {
       return;
     }
 
-    // Cek cache sesi login (valid 7 hari). Kalau ada & masih berlaku,
-    // langsung muat data dashboard tanpa minta login ulang.
+    // Lanjutkan sesi jika kredensial masih tersedia di tab ini.
     const cached = session.getValid();
-    if (cached) {
+    if (cached && session.getPassword()) {
       activeNimRef.current = cached.nim;
       setUser({ nim: cached.nim, nama: cached.nama });
       setLocalDraftsList(localDrafts.list(cached.nim));
       loadUserData(cached.nim);
     } else {
       activeNimRef.current = null;
-      session.clear();
+      if (!cached) session.clear();
       setView('login');
     }
   }, []);
@@ -3574,10 +3576,10 @@ export default function App() {
     });
     logbookPromise
       .then((data) => { if (!isStale()) setLogbooks(data || []); })
-      .catch(() => {
-        if (gotLogbookCacheHit && !isStale()) {
-          showToast('Gagal memperbarui logbook terbaru. Menampilkan data tersimpan.', 'error');
-        }
+      .catch((error) => {
+        if (isStale()) return;
+        const message = error.message || 'Gagal memuat logbook.';
+        showToast(gotLogbookCacheHit ? message + ' Menampilkan data tersimpan.' : message, 'error');
       })
       .finally(() => { if (!isStale()) setIsLogbooksLoading(false); });
 
@@ -3592,10 +3594,10 @@ export default function App() {
     });
     laporanPromise
       .then((data) => { if (!isStale()) setLaporanAkhir(data || null); })
-      .catch(() => {
-        if (gotLaporanCacheHit && !isStale()) {
-          showToast('Gagal memperbarui laporan terbaru. Menampilkan data tersimpan.', 'error');
-        }
+      .catch((error) => {
+        if (isStale()) return;
+        const message = error.message || 'Gagal memuat laporan.';
+        showToast(gotLaporanCacheHit ? message + ' Menampilkan data tersimpan.' : message, 'error');
       })
       .finally(() => { if (!isStale()) setIsLaporanLoading(false); });
 

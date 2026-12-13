@@ -30,6 +30,45 @@ async function apiPost(action, payload = {}) {
   return json.data;
 }
 
+export const DAILY_WRITE_WARNING =
+  'Batas layanan penyimpanan SIDAMPAK hari ini sudah tercapai. Periksa status data sebelum mencoba lagi setelah layanan tersedia.';
+
+async function writeLogbookOrLaporan(action, payload) {
+  try {
+    return await apiPost(action, payload);
+  } catch (error) {
+    const message = String(error.message || '');
+    if (/url\s*fetch/i.test(message) && /for one day|in one day|daily|hari yang sama|harian/i.test(message)) {
+      throw new Error(DAILY_WRITE_WARNING);
+    }
+    throw error;
+  }
+}
+
+async function readMahasiswa(nim, jenis, password = session.getPassword()) {
+  if (!password) throw new Error('Sesi mahasiswa belum aktif di tab ini. Silakan login ulang.');
+
+  const { data, error } = await supabase.rpc('sidampak_baca_mahasiswa', {
+    p_nim: nim,
+    p_password: password,
+    p_jenis: jenis,
+  });
+  if (error?.code === '28000') {
+    throw new Error(jenis === 'login' ? 'NIM atau kata sandi salah.' : 'Sesi mahasiswa tidak valid. Silakan login ulang.');
+  }
+  if (error) throw new Error('Gagal memuat ' + jenis + ' dari Supabase.');
+  return data;
+}
+
+function parseLogbookArray(value) {
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 async function reviewerRequest(action, payload) {
   const { data, error } = await supabase.functions.invoke('sidampak-reviewer', {
     body: { action, ...payload },
@@ -136,7 +175,7 @@ async function swr(key, fetcher, { onCacheHit, maxAgeMs = 5 * 60 * 1000 } = {}) 
 // API publik
 // ---------------------------------------------------------------------
 export const api = {
-  login: (nim, password) => apiGet('login', { nim, password }),
+  login: (nim, password) => readMahasiswa(nim, 'login', password),
   register: (payload) => apiPost('register', payload),
   // Lupa Sandi -- link reset dikirim ke WA yang sudah terdaftar (lihat
   // handleRequestPasswordReset_/handleResetPassword_ di Api.gs, dan
@@ -148,7 +187,7 @@ export const api = {
   // getProfile menerima opsi onCacheHit supaya pemanggil bisa render
   // dashboard dari cache dulu, lalu otomatis diperbarui saat data fresh tiba.
   getProfile: (nim, opts = {}) =>
-    swr(`profile_${nim}`, () => apiGet('getProfile', { nim }), {
+    swr(`profile_${nim}`, () => readMahasiswa(nim, 'profil'), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 30 * 60 * 1000, // 30 menit
     }),
@@ -252,7 +291,15 @@ export const api = {
 
   // --- LOGBOOK ---
   getLogbooks: (nim, opts = {}) =>
-    swr(`logbooks_${nim}`, () => apiGet('getLogbooks', { nim }), {
+    swr(`logbooks_${nim}`, async () => {
+      const rows = await readMahasiswa(nim, 'logbook');
+      return rows.map((row) => ({
+        ...row,
+        kegiatan: row.kegiatan ? String(row.kegiatan).split('|') : [],
+        pemetaanMk: parseLogbookArray(row.pemetaanMk),
+        foto: parseLogbookArray(row.foto),
+      }));
+    }, {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 10 * 60 * 1000, // 10 menit -- logbook lebih sering berubah
     }),
@@ -261,21 +308,21 @@ export const api = {
     // DAFTAR logbook terbaru (termasuk link foto final dari Drive,
     // bentuk sama dengan getLogbooks) -- tidak perlu getLogbooks lagi
     // sesudahnya. Menghapus satu round-trip GAS penuh per simpan logbook.
-    const freshLogbooks = await apiPost('saveLogbook', payload);
+    const freshLogbooks = await writeLogbookOrLaporan('saveLogbook', payload);
     cacheSet(`logbooks_${payload.nim}`, freshLogbooks);
     return freshLogbooks;
   },
   deleteLogbook: async (payload) => {
     // Sama seperti saveLogbook -- server mengembalikan list terbaru
     // setelah penghapusan, langsung dipakai tanpa fetch ulang.
-    const freshLogbooks = await apiPost('deleteLogbook', payload);
+    const freshLogbooks = await writeLogbookOrLaporan('deleteLogbook', payload);
     cacheSet(`logbooks_${payload.nim}`, freshLogbooks);
     return freshLogbooks;
   },
 
   // --- LAPORAN ---
   getLaporan: (nim, opts = {}) =>
-    swr(`laporan_${nim}`, () => apiGet('getLaporan', { nim }), {
+    swr(`laporan_${nim}`, () => readMahasiswa(nim, 'laporan'), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 10 * 60 * 1000,
     }),
@@ -283,12 +330,12 @@ export const api = {
     // Server (handleSaveLaporan_) sekarang langsung mengembalikan object
     // laporan LENGKAP terbaru (bentuk sama dengan getLaporan, termasuk
     // fileLink final dari Drive) -- tidak perlu getLaporan lagi sesudahnya.
-    const freshLaporan = await apiPost('saveLaporan', payload);
+    const freshLaporan = await writeLogbookOrLaporan('saveLaporan', payload);
     cacheSet(`laporan_${payload.nim}`, freshLaporan);
     return freshLaporan;
   },
   deleteLaporan: async (payload) => {
-    const result = await apiPost('deleteLaporan', payload);
+    const result = await writeLogbookOrLaporan('deleteLaporan', payload);
     cacheClear(`laporan_${payload.nim}`);
     return result;
   },
