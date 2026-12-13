@@ -2521,6 +2521,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   const [sortConfig, setSortConfig] = useState({ key: 'tanggal', direction: 'desc' });
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('semua');
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const handleConfirmDelete = async (id) => {
     setDeletingId(id);
@@ -2589,13 +2590,18 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   }, [logbooks, sortConfig]);
 
   const filteredData = useMemo(() => {
-  const term = (searchTerm || '').toLowerCase();
-  return sortedData.filter(log => 
-    (log.deskripsi || '').toLowerCase().includes(term) ||
-    (log.kegiatan || []).join(', ').toLowerCase().includes(term) ||
-    (log.status || '').toLowerCase().includes(term)
-  );
-  }, [sortedData, searchTerm]);
+    const term = (searchTerm || '').toLowerCase();
+    return sortedData.filter(log => {
+      if (statusFilter === 'revisi' && !(log.status || '').includes('Revisi')) return false;
+      if (statusFilter === 'menunggu' && !(log.status || '').includes('Menunggu')) return false;
+      if (statusFilter === 'disetujui' && log.status !== 'Disetujui') return false;
+      return (
+        (log.deskripsi || '').toLowerCase().includes(term) ||
+        (log.kegiatan || []).join(', ').toLowerCase().includes(term) ||
+        (log.status || '').toLowerCase().includes(term)
+      );
+    });
+  }, [sortedData, searchTerm, statusFilter]);
 
   const indexOfLastEntry = currentPage * entriesPerPage;
   const indexOfFirstEntry = indexOfLastEntry - entriesPerPage;
@@ -2840,7 +2846,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
                 placeholder="Cari kegiatan atau deskripsi..." 
                 className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                 value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
+                onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               />
             </div>
             <div className="flex items-center gap-2">
@@ -2860,7 +2866,34 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
               </select>
             </div>
           </div>
-          
+
+          <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {[
+              { id: 'semua', label: 'Semua' },
+              { id: 'revisi', label: 'Perlu Revisi', count: logbooks.filter(l => (l.status || '').includes('Revisi')).length },
+              { id: 'menunggu', label: 'Menunggu' },
+              { id: 'disetujui', label: 'Disetujui' },
+            ].map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => { setStatusFilter(chip.id); setCurrentPage(1); }}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center gap-1.5 ${
+                  statusFilter === chip.id
+                    ? 'bg-slate-900 dark:bg-indigo-600 text-white'
+                    : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
+              >
+                {chip.label}
+                {chip.count > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${statusFilter === chip.id ? 'bg-rose-500 text-white' : 'bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300'}`}>
+                    {chip.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
           <div className="flex gap-2">
             <button onClick={exportToCSV} className="flex-1 flex justify-center items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 py-2 rounded-xl text-xs font-bold transition-colors">
               <Download className="w-4 h-4"/> Excel (CSV)
