@@ -2458,6 +2458,8 @@ export default function AdminUniversitasView() {
         if (String(err.message || '').toLowerCase().includes('sesi') || String(err.message || '').includes('INVALID_TOKEN')) {
           superAdminSession.clear();
           setSession(null);
+        } else {
+          showToast(err.message || 'Gagal memuat ringkasan.', 'error');
         }
       })
       .finally(() => setIsLoadingRingkasan(false));

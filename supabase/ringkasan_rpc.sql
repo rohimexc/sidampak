@@ -59,7 +59,11 @@ logbook_pemetaan AS (
     lb."NIM",
     elem->>'kodeMk' AS kode_mk,
     elem->>'mkId' AS mk_id,
-    COALESCE(NULLIF(elem->>'jam', '')::numeric, 0) AS jam
+    CASE
+      WHEN NULLIF(trim(elem->>'jam'), '') ~ '^[0-9]+(\.[0-9]+)?$'
+      THEN (trim(elem->>'jam'))::numeric
+      ELSE 0
+    END AS jam
   FROM "Logbook" lb
   CROSS JOIN LATERAL jsonb_array_elements(
     CASE
@@ -107,9 +111,9 @@ mhs_enriched AS (
       ELSE 0
     END AS progress_pct,
     CASE
-      WHEN mp."TanggalMulaiTugas" IS NOT NULL
-       AND mp."TanggalSelesaiTugas" IS NOT NULL
-       AND (mp."TanggalSelesaiTugas"::date - mp."TanggalMulaiTugas"::date) > 0
+      WHEN NULLIF(trim(mp."TanggalMulaiTugas"::text), '') ~ '^\d{4}-\d{2}-\d{2}'
+       AND NULLIF(trim(mp."TanggalSelesaiTugas"::text), '') ~ '^\d{4}-\d{2}-\d{2}'
+       AND (left(trim(mp."TanggalSelesaiTugas"::text), 10)::date - left(trim(mp."TanggalMulaiTugas"::text), 10)::date) > 0
       THEN LEAST(
         100,
         GREATEST(
@@ -117,10 +121,10 @@ mhs_enriched AS (
           ROUND(
             (
               LEAST(
-                (mp."TanggalSelesaiTugas"::date - mp."TanggalMulaiTugas"::date),
-                GREATEST(0, ((NOW() AT TIME ZONE 'Asia/Makassar')::date - mp."TanggalMulaiTugas"::date))
+                (left(trim(mp."TanggalSelesaiTugas"::text), 10)::date - left(trim(mp."TanggalMulaiTugas"::text), 10)::date),
+                GREATEST(0, ((NOW() AT TIME ZONE 'Asia/Makassar')::date - left(trim(mp."TanggalMulaiTugas"::text), 10)::date))
               )::numeric
-              / (mp."TanggalSelesaiTugas"::date - mp."TanggalMulaiTugas"::date)
+              / (left(trim(mp."TanggalSelesaiTugas"::text), 10)::date - left(trim(mp."TanggalMulaiTugas"::text), 10)::date)
             ) * 100
           )
         )

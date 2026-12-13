@@ -376,11 +376,72 @@ async function handleAdminFakultasGetKoprodiList(db, key, body) {
     .sort((a, b) => (a.nama || "").localeCompare(b.nama || "", "id"));
 }
 
+function aggregateRingkasanFromList(mahasiswaList) {
+  const total = mahasiswaList.length;
+  const laporanDisetujui = mahasiswaList.filter((m) => m.statusLaporan === "Disetujui").length;
+  const logbookPending = mahasiswaList.reduce((acc, m) => acc + (m.logbookCount?.pending || 0), 0);
+  const perluPerhatian = mahasiswaList.filter((m) => m.isAtRisk).length;
+  const dplSet = new Set(mahasiswaList.filter((m) => m.dplNuptk).map((m) => m.dplNuptk));
+  const fakultasSet = new Set(mahasiswaList.map((m) => m.fakultas).filter(Boolean));
+
+  const fakMap = {};
+  const jpMap = {};
+  const dplFakMap = {};
+
+  mahasiswaList.forEach((m) => {
+    const fak = m.fakultas || "Tanpa Fakultas";
+    const jp = m.jenisProgram || "Belum Ditentukan";
+    const nuptk = m.dplNuptk || "Belum Ditentukan";
+    const dplNama = m.dplNuptk ? (m.dplNama || "Tanpa Nama") : "Belum Ditentukan";
+    const prog = m.progressPercentage || 0;
+
+    if (!fakMap[fak]) fakMap[fak] = { fakultas: fak, jumlah: 0, laporanDisetujui: 0, perluPerhatian: 0, totalProgress: 0 };
+    fakMap[fak].jumlah += 1;
+    if (m.statusLaporan === "Disetujui") fakMap[fak].laporanDisetujui += 1;
+    if (m.isAtRisk) fakMap[fak].perluPerhatian += 1;
+    fakMap[fak].totalProgress += prog;
+
+    if (!jpMap[jp]) jpMap[jp] = { jenisProgram: jp, jumlah: 0, laporanDisetujui: 0, perluPerhatian: 0, totalProgress: 0 };
+    jpMap[jp].jumlah += 1;
+    if (m.statusLaporan === "Disetujui") jpMap[jp].laporanDisetujui += 1;
+    if (m.isAtRisk) jpMap[jp].perluPerhatian += 1;
+    jpMap[jp].totalProgress += prog;
+
+    const dplKey = `${fak}||${nuptk}`;
+    if (!dplFakMap[dplKey]) {
+      dplFakMap[dplKey] = { fakultas: fak, nuptk, nama: dplNama, jumlah: 0, laporanDisetujui: 0, perluPerhatian: 0, totalProgress: 0 };
+    }
+    dplFakMap[dplKey].jumlah += 1;
+    if (m.statusLaporan === "Disetujui") dplFakMap[dplKey].laporanDisetujui += 1;
+    if (m.isAtRisk) dplFakMap[dplKey].perluPerhatian += 1;
+    dplFakMap[dplKey].totalProgress += prog;
+  });
+
+  return {
+    summary: { total, laporanDisetujui, logbookPending, perluPerhatian, dplTerlibat: dplSet.size },
+    fakultasOptions: [...fakultasSet].sort((a, b) => a.localeCompare(b, "id")),
+    rekapFakultas: Object.values(fakMap)
+      .map((r) => ({ ...r, avgProgress: r.jumlah > 0 ? Math.round(r.totalProgress / r.jumlah) : 0 }))
+      .sort((a, b) => b.jumlah - a.jumlah),
+    rekapJenisProgram: Object.values(jpMap)
+      .map((r) => ({ ...r, avgProgress: r.jumlah > 0 ? Math.round(r.totalProgress / r.jumlah) : 0 }))
+      .sort((a, b) => b.jumlah - a.jumlah),
+    rekapDplByFakultas: Object.values(dplFakMap),
+  };
+}
+
 async function handleGetSuperAdminRingkasan(db, key, body) {
   await verifySuperAdminToken(db, key, body.token);
   const { data, error } = await db.rpc("get_super_admin_ringkasan");
-  if (error) throw new Error("RPC get_super_admin_ringkasan gagal.", { cause: error });
-  return data || {};
+  if (!error && data && data.summary) {
+    return data;
+  }
+  if (error) {
+    console.warn("RPC get_super_admin_ringkasan fallback:", error.message || error.code || "");
+  }
+  const mahasiswaRows = await readRows(db, "Mahasiswa");
+  const summary = await fetchSummaryInputsForMahasiswa(db, mahasiswaRows);
+  return aggregateRingkasanFromList(summary.mahasiswa);
 }
 
 async function handleGetSuperAdminMeta(db, key, body) {
