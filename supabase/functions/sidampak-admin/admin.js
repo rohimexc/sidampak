@@ -683,8 +683,13 @@ export function createAdminHandler(db, secret, supabaseUrl, anonKey) {
       if (error instanceof AdminError) {
         return response({ ok: false, message: error.message, code: error.code });
       }
-      console.error(error.message, error.cause?.code || "");
-      return response({ ok: false, message: "Layanan admin gagal memproses permintaan.", code: "EXCEPTION" });
+      console.error(error.message, error.cause?.code || "", error.cause?.message || "");
+      return response({
+        ok: false,
+        message: "Layanan admin gagal memproses permintaan.",
+        code: "EXCEPTION",
+        detail: error.cause?.message || error.message,
+      });
     }
   };
 }
