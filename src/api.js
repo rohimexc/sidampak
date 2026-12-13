@@ -189,6 +189,13 @@ async function swr(key, fetcher, { onCacheHit, maxAgeMs = 5 * 60 * 1000, skipIfF
 export const api = {
   login: (nim, password) => readMahasiswa(nim, 'login', password),
   register: (payload) => apiPost('register', payload),
+  clearStudentCache: (nim) => {
+    if (!nim) return;
+    cacheClear(`profile_${nim}`);
+    cacheClear(`profil123_${nim}`);
+    cacheClear(`logbooks_${nim}`);
+    cacheClear(`laporan_${nim}`);
+  },
   // Lupa Sandi -- link reset dikirim ke WA yang sudah terdaftar (lihat
   // handleRequestPasswordReset_/handleResetPassword_ di Api.gs, dan
   // password_reset.sql untuk rate-limit + token sekali pakainya).

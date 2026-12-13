@@ -4,7 +4,7 @@ import {
   CheckCircle, AlertCircle, Plus, ChevronLeft, LogOut, 
   Search, Calendar, Send, Info, Bell, X, ChevronRight,
   TrendingUp, Activity, Pencil, Trash2, Download, Printer, ArrowUpDown, Filter, Loader2,
-  Sun, Moon, Home, PhoneCallIcon, Eye, EyeOff
+  Sun, Moon, Home, PhoneCallIcon, Eye, EyeOff, RefreshCw
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
@@ -71,11 +71,13 @@ const generateId = () => Math.random().toString(36).substr(2, 9);
 // tetap tampil pakai data GAS terakhir yang diketahui, tidak pernah
 // gagal render gara-gara ini.
 // ---------------------------------------------------------------------
-async function mergeSupabaseBagian123(base, nim) {
+async function mergeSupabaseBagian123(base, nim, prefetchedSbPromise = null) {
   const password = session.getPassword();
   if (!password || !nim) return base;
   try {
-    const sb = await api.getProfilBagian123(nim, password);
+    const sb = prefetchedSbPromise
+      ? await prefetchedSbPromise
+      : await api.getProfilBagian123(nim, password);
     if (!sb) return base;
     return {
       ...(base || {}),
@@ -1972,7 +1974,7 @@ const DocUploadRow = ({ label, docType, value, status, labelText, onUpload }) =>
   </div>
 );
 // 4. Dashboard View
-const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, localDraftsList: localDraftsProp, onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, themeMode, onToggleTheme }) => {
+const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, localDraftsList: localDraftsProp, onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, onRefresh, themeMode, onToggleTheme }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [isReminding, setIsReminding] = useState(false);
@@ -2286,6 +2288,16 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         <div className="flex justify-between items-center mb-5">
           <h2 className="text-lg font-extrabold text-slate-800 dark:text-slate-100">Logbook Terbaru</h2>
           <div className="flex gap-2">
+            {onRefresh && (
+              <button
+                onClick={onRefresh}
+                disabled={isLogbooksLoading || isLaporanLoading}
+                title="Muat ulang data terbaru"
+                className="text-[10px] font-bold flex items-center gap-1 px-2.5 py-1.5 rounded-xl transition-colors bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${(isLogbooksLoading || isLaporanLoading) ? 'animate-spin' : ''}`} />
+              </button>
+            )}
             <button 
               onClick={onViewAllLogs} 
               className="text-[10px] font-bold flex items-center gap-1 px-3 py-1.5 rounded-xl transition-colors bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:bg-slate-600"
@@ -2819,7 +2831,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
                         {lb.foto && lb.foto.length > 0 ? (
                           <div className="flex gap-1.5 flex-wrap">
                             {lb.foto.map((img, idx) => (
-                              <img key={idx} src={getSafeImageUrl(img)} alt={`Doc ${idx}`} className="h-8 w-8 object-cover rounded shadow-sm border border-slate-200 dark:border-slate-600" />
+                              <img key={idx} loading="lazy" src={getSafeImageUrl(img)} alt={`Doc ${idx}`} className="h-8 w-8 object-cover rounded shadow-sm border border-slate-200 dark:border-slate-600" />
                             ))}
                           </div>
                         ) : (
@@ -3253,7 +3265,7 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mt-3">
             {formData.foto.map((imgSrc, index) => (
               <div key={index} className="relative group rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-600 aspect-square">
-                <img src={getSafeImageUrl(imgSrc)} alt={`Bukti ${index + 1}`} className="w-full h-full object-cover" />
+                <img loading="lazy" src={getSafeImageUrl(imgSrc)} alt={`Bukti ${index + 1}`} className="w-full h-full object-cover" />
                 <button 
                   onClick={() => removeFoto(index)}
                   disabled={isBusy}
@@ -3543,13 +3555,14 @@ export default function App() {
   }, []);
 
   // Saran Nama Program & Nama Mitra (datalist) untuk ProfileSetupView --
-  // gagal diam-diam tidak fatal, field tetap berfungsi sebagai input
-  // teks bebas tanpa saran kalau request ini gagal.
+  // hanya dimuat saat mahasiswa membuka halaman setup profil agar tidak
+  // menembak GAS pada halaman login.
   useEffect(() => {
+    if (view !== 'setup' || programSuggestions) return;
     api.getProgramSuggestions({ onCacheHit: setProgramSuggestions })
       .then(setProgramSuggestions)
       .catch(() => {});
-  }, []);
+  }, [view, programSuggestions]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -3623,6 +3636,11 @@ export default function App() {
     // ---------------------------------------------------------------
     // PROFIL -- menentukan kapan dashboard/setup boleh dirender.
     // ---------------------------------------------------------------
+    const password = session.getPassword();
+    const sbPromise = password
+      ? api.getProfilBagian123(nim, password).catch(() => null)
+      : Promise.resolve(null);
+
     const profilePromise = api.getProfile(nim, {
       onCacheHit: (cached) => {
         if (!cached || isStale()) return;
@@ -3692,15 +3710,7 @@ export default function App() {
 
       if (isStale()) return; // user sudah ganti akun -- buang hasil ini
 
-      // Gabungkan Bagian 1-3 dari Supabase DI ATAS data GAS -- ini yang
-      // tadinya hilang: mahasiswa yang mengisi Bagian 1-3 lewat tombol
-      // "Simpan Bagian Ini" (langsung ke Supabase) tapi belum pernah
-      // menekan "Simpan Berkas" (Bagian 4, lewat GAS) akan punya
-      // `profileDataRaw` null/tidak lengkap dari GAS -- padahal
-      // Supabase-nya sudah lengkap. Tanpa penggabungan ini, Dashboard
-      // (dan validasi kelengkapan profil di bawah) salah mengira profil
-      // belum diisi sama sekali.
-      const profileData = await mergeSupabaseBagian123(profileDataRaw || { nim }, nim);
+      const profileData = await mergeSupabaseBagian123(profileDataRaw || { nim }, nim, sbPromise);
 
       if (isStale()) return; // user sudah ganti akun lagi selama merge berjalan
 
@@ -3952,6 +3962,11 @@ export default function App() {
             showToast={showToast} 
             onViewLaporan={() => setView('laporanAkhir')} 
             onViewAllLogs={() => setView('logbookTable')} 
+            onRefresh={() => {
+              if (!user?.nim) return;
+              api.clearStudentCache(user.nim);
+              loadUserData(user.nim);
+            }}
             themeMode={themeMode}
             onToggleTheme={toggleTheme}
           />
