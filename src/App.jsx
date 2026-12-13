@@ -1165,8 +1165,6 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   // (dosen tidak terdaftar di data referensi), NUPTK/WA/Email dikosongkan
   // (WA balik ke default '62') supaya tidak salah pasang dengan data
   // dosen lain yang sebelumnya sempat terisi otomatis.
-  const showLogbookSkeleton = useDelayedLoading(isLogbooksLoading && logbooks.length === 0, 1000);
-
   const handleSendReminder = async () => {
     if (!currentNim) {
       showToast('NIM tidak ditemukan. Silakan login ulang.', 'error');
