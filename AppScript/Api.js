@@ -1907,36 +1907,74 @@ function consumePasswordResetToken_(token) {
 // panggilan RPC per klik tombol.
 // ===================================================================
 
+function formatWitaDateTime_(dateObj) {
+  const wita = new Date(dateObj.getTime() + 8 * 60 * 60 * 1000);
+  const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const tgl = wita.getUTCDate();
+  const bln = bulan[wita.getUTCMonth()];
+  const thn = wita.getUTCFullYear();
+  const jam = String(wita.getUTCHours()).padStart(2, '0');
+  const mnt = String(wita.getUTCMinutes()).padStart(2, '0');
+  return tgl + ' ' + bln + ' ' + thn + ' pukul ' + jam + '.' + mnt + ' WITA';
+}
+
 function handleSendReminder_(body) {
   const nim = body.nim;
   if (!nim) return errorResponse_('NIM wajib diisi.', 'VALIDATION');
 
-  const profile = buildProfileObject_(nim);
-  if (!profile) return errorResponse_('Profil mahasiswa belum lengkap.', 'NOT_FOUND');
+  const mhsFound = findRowByColumn_('Mahasiswa', 'NIM', nim);
+  if (!mhsFound) return errorResponse_('Profil mahasiswa belum ditemukan.', 'NOT_FOUND');
+  const mahasiswaNama = mhsFound.rowData.Nama || nim;
 
   const pembimbingFound = findRowByColumn_('Pembimbing', 'NIM', nim);
+  const mentorEmail = pembimbingFound ? (pembimbingFound.rowData.MentorEmail || '') : '';
+  const dplNuptk = pembimbingFound ? (pembimbingFound.rowData.DosenNUPTK || '') : '';
 
-  // Setiap pembimbing (Mentor/DPL) bisa punya BEBERAPA kanal (WA & Email)
-  // -- syarat identitas (mentorEmail / dplNuptk) TETAP SAMA seperti
-  // sebelumnya, karena itu dipakai membangun token magic-link, BUKAN
-  // sekadar alamat pengiriman.
-  const channels = [];
-  if (profile.mentorEmail) {
-    const mentorToken = buildMentorToken_(profile.mentorEmail);
-    const mentorNama = profile.mentorNama || 'Mentor';
-    if (profile.mentorWa) {
-      channels.push({ role: 'Mentor', nama: mentorNama, type: 'wa', target: profile.mentorWa, token: mentorToken });
-    }
-    channels.push({ role: 'Mentor', nama: mentorNama, type: 'email', target: profile.mentorEmail, token: mentorToken });
+  const mentorFound = mentorEmail ? findRowByColumn_('Mentor', 'Email', mentorEmail) : null;
+  const dosenFound = dplNuptk ? findRowByColumn_('Dosen', 'NUPTK', dplNuptk) : null;
+
+  const targetMode = body.targetRole || 'auto'; // 'auto' | 'mentor' | 'dpl' | 'all'
+  const logbookRows = sheetToObjectsFiltered_('Logbook', [eqFilter_('NIM', nim)]);
+  const laporanRows = sheetToObjectsFiltered_('Laporan', [eqFilter_('NIM', nim)]);
+
+  const pendingMentorCount = logbookRows.filter(function (r) { return r.Status === 'Menunggu Persetujuan Mentor'; }).length +
+    laporanRows.filter(function (r) { return r.Status === 'Menunggu Persetujuan Mentor'; }).length;
+  const pendingDplCount = logbookRows.filter(function (r) { return r.Status === 'Menunggu Persetujuan DPL'; }).length +
+    laporanRows.filter(function (r) { return r.Status === 'Menunggu Persetujuan DPL'; }).length;
+
+  const includeMentor = targetMode === 'mentor' || targetMode === 'all' || (targetMode === 'auto' && pendingMentorCount > 0);
+  const includeDpl = targetMode === 'dpl' || targetMode === 'all' || (targetMode === 'auto' && pendingDplCount > 0);
+
+  if (targetMode === 'auto' && pendingMentorCount === 0 && pendingDplCount === 0) {
+    return successResponse_({
+      results: [],
+      noPending: true,
+      anySuccess: false,
+      allSkipped: false,
+      message: 'Saat ini belum ada logbook atau laporan yang berstatus Menunggu Persetujuan Mentor maupun DPL.'
+    });
   }
-  if (profile.dplNuptk) {
-    const dplToken = buildDplToken_(profile.dplNuptk);
-    const dplNama = profile.dplNama || 'Dosen Pembimbing Lapangan';
-    if (profile.dplWa) {
-      channels.push({ role: 'DPL', nama: dplNama, type: 'wa', target: profile.dplWa, token: dplToken });
+
+  const channels = [];
+  if (includeMentor && mentorEmail) {
+    const mentorToken = buildMentorToken_(mentorEmail);
+    const mentorNama = (mentorFound && mentorFound.rowData.Nama) || 'Mentor';
+    const mentorWa = (mentorFound && mentorFound.rowData.WhatsApp) || '';
+    if (mentorWa) {
+      channels.push({ role: 'Mentor', nama: mentorNama, type: 'wa', target: mentorWa, token: mentorToken });
     }
-    if (profile.dplEmail) {
-      channels.push({ role: 'DPL', nama: dplNama, type: 'email', target: profile.dplEmail, token: dplToken });
+    channels.push({ role: 'Mentor', nama: mentorNama, type: 'email', target: mentorEmail, token: mentorToken });
+  }
+  if (includeDpl && dplNuptk) {
+    const dplToken = buildDplToken_(dplNuptk);
+    const dplNama = (dosenFound && dosenFound.rowData.Nama) || 'Dosen Pembimbing Lapangan';
+    const dplWa = (dosenFound && dosenFound.rowData.WhatsApp) || '';
+    const dplEmail = (dosenFound && dosenFound.rowData.Email) || '';
+    if (dplWa) {
+      channels.push({ role: 'DPL', nama: dplNama, type: 'wa', target: dplWa, token: dplToken });
+    }
+    if (dplEmail) {
+      channels.push({ role: 'DPL', nama: dplNama, type: 'email', target: dplEmail, token: dplToken });
     }
   }
 
@@ -1944,91 +1982,92 @@ function handleSendReminder_(body) {
     return errorResponse_('Nomor WhatsApp/Email & identitas (email Mentor / NUPTK DPL) belum lengkap di profil.', 'VALIDATION');
   }
 
-  // Tempel cooldownKey ke tiap channel (dipakai konsisten untuk
-  // batch-check DAN batch-mark di bawah).
   channels.forEach(function (ch) {
     ch.cooldownKey = ch.type === 'wa' ? ch.target : buildEmailCooldownKey_(ch.target);
   });
 
-  // -- SATU RPC untuk cek cooldown SEMUA channel sekaligus --
   const cooldownKeys = channels.map(function (ch) { return ch.cooldownKey; });
   const cooldownMap = checkReminderCooldownBatch_(cooldownKeys);
+  const now = new Date();
+  const next72h = new Date(now.getTime() + 72 * 60 * 60 * 1000);
 
-  // Kirim ke channel yang lolos cooldown; yang belum lolos di-skip
-  // (tidak ikut fetch WA/Email sama sekali, tidak ada RPC per-channel).
   const results = channels.map(function (ch) {
     const cooldown = cooldownMap[ch.cooldownKey] || { allowed: true, degraded: true };
+    const channelLabel = ch.type === 'wa' ? 'WhatsApp' : 'Email';
 
     if (!cooldown.allowed) {
+      const nextAllowed = cooldown.sisaJam ? new Date(now.getTime() + Number(cooldown.sisaJam) * 60 * 60 * 1000) : null;
       return {
         role: ch.role, nama: ch.nama, type: ch.type, target: ch.target,
         cooldownKey: ch.cooldownKey,
         success: false, skipped: true, sisaJam: cooldown.sisaJam || null,
-        error: (ch.type === 'wa' ? 'Nomor' : 'Email') + ' ini sudah dikirimi reminder dalam 3 hari terakhir' +
-          (cooldown.sisaJam ? ', coba lagi sekitar ' + cooldown.sisaJam + ' jam lagi.' : '.')
+        nextAllowedAt: nextAllowed ? nextAllowed.toISOString() : null,
+        nextAllowedLabel: nextAllowed ? formatWitaDateTime_(nextAllowed) : null,
+        error: channelLabel + ' ' + ch.role + ' sudah dikirimi reminder dalam 3×24 jam terakhir' +
+          (nextAllowed ? '. Dapat dikirim lagi pada ' + formatWitaDateTime_(nextAllowed) + '.' : '.')
       };
     }
 
     const magicLink = buildReviewerMagicLink_(ch.token);
     let sendResult;
     if (ch.type === 'wa') {
-      const message = buildReminderMessage_(ch.nama, profile.nama, nim, magicLink);
+      const message = buildReminderMessage_(ch.nama, mahasiswaNama, nim, magicLink);
       sendResult = sendWhatsApp_(ch.target, message);
     } else {
-      const html = buildReminderEmailHtml_(ch.nama, profile.nama, nim, magicLink);
+      const html = buildReminderEmailHtml_(ch.nama, mahasiswaNama, nim, magicLink);
       sendResult = sendEmail_(ch.target, 'Logbook Menunggu Review - SIDAMPAK', html);
     }
 
     return {
       role: ch.role, nama: ch.nama, type: ch.type, target: ch.target,
       cooldownKey: ch.cooldownKey,
-      success: sendResult.success, skipped: false, error: sendResult.error || null
+      success: sendResult.success,
+      skipped: false,
+      sentAt: sendResult.success ? now.toISOString() : null,
+      sentAtLabel: sendResult.success ? formatWitaDateTime_(now) : null,
+      nextAllowedAt: sendResult.success ? next72h.toISOString() : null,
+      nextAllowedLabel: sendResult.success ? formatWitaDateTime_(next72h) : null,
+      error: sendResult.error || null
     };
   });
 
   const successResults = results.filter(function (r) { return r.success; });
-
-  // -- SATU RPC untuk menandai SEMUA channel yang sukses terkirim --
   if (successResults.length > 0) {
     markReminderSentBatch_(successResults.map(function (r) { return r.cooldownKey; }));
-  }
-
-  const anySuccess = successResults.length > 0;
-
-  // Catatan "terakhir kali mahasiswa ini pakai tombol reminder" --
-  // tidak dipakai untuk cooldown/blokir, murni audit.
-  if (anySuccess) {
     recordReminderSent_(nim, pembimbingFound);
   }
 
-  if (!anySuccess) {
-    const allSkipped = results.every(function (r) { return r.skipped; });
-    const detail = results.map(function (r) { return r.role + ' (' + r.type + '): ' + r.error; }).join(' | ');
-
-    if (allSkipped) {
-      return errorResponse_('Semua kanal (WA/Email Mentor & DPL) sudah dikirimi reminder dalam 3 hari terakhir, silakan coba lagi nanti. ' + detail, 'COOLDOWN');
-    }
-    return errorResponse_('Gagal mengirim reminder. ' + detail, 'SEND_FAILED');
-  }
-
+  const anySuccess = successResults.length > 0;
+  const allSkipped = results.every(function (r) { return r.skipped; });
+  const failedResults = results.filter(function (r) { return !r.success && !r.skipped; });
   const skippedResults = results.filter(function (r) { return r.skipped; });
 
-  let message = 'Reminder berhasil dikirim ke ' +
-    successResults.map(function (r) { return r.role + ' (' + (r.type === 'wa' ? 'WA' : 'Email') + ')'; }).join(', ') + '.';
-
-  if (skippedResults.length > 0) {
-    message += ' ' + skippedResults.map(function (r) {
-      return r.role + ' (' + (r.type === 'wa' ? 'WA' : 'Email') + ') dilewati karena sudah dikirimi reminder belum lama ini' +
-        (r.sisaJam ? ' (coba lagi sekitar ' + r.sisaJam + ' jam lagi)' : '') + '.';
-    }).join(' ');
+  let message = '';
+  if (anySuccess) {
+    message = 'Reminder berhasil dikirim melalui ' +
+      successResults.map(function (r) { return (r.type === 'wa' ? 'WhatsApp' : 'Email') + ' (' + r.role + ')'; }).join(', ') +
+      ' pada ' + formatWitaDateTime_(now) + '. Pengiriman ulang dapat dilakukan setelah 3×24 jam, yaitu pada ' + formatWitaDateTime_(next72h) + '.';
+  } else if (allSkipped) {
+    message = 'Semua tujuan sudah dikirimi reminder dalam 3×24 jam terakhir.';
+  } else {
+    message = 'Pengiriman reminder gagal. Layanan WhatsApp atau Email sedang bermasalah atau alamat/nomor tujuan tidak valid.';
   }
 
-  // PENTING: `message` JUGA disalin ke dalam `data` (bukan cuma level
-  // atas response) -- lihat catatan yang sama di handleRequestPasswordReset_.
-  // apiPost() di frontend hanya mengembalikan json.data ke pemanggil,
-  // jadi App.jsx yang membaca `result.message` (di handleSendReminder)
-  // butuh field itu ADA di dalam data, bukan cuma di level atas JSON.
-  return successResponse_({ results: results, message: message }, message);
+  if (failedResults.length > 0 && anySuccess) {
+    message += ' Sebagian gagal dikirim (' + failedResults.map(function (r) { return r.role + ' ' + (r.type === 'wa' ? 'WhatsApp' : 'Email'); }).join(', ') + ').';
+  }
+  if (skippedResults.length > 0 && anySuccess) {
+    message += ' Sebagian dilewati karena masih masa jeda 3×24 jam.';
+  }
+
+  return successResponse_({
+    results: results,
+    anySuccess: anySuccess,
+    allSkipped: allSkipped,
+    sentAt: now.toISOString(),
+    sentAtLabel: formatWitaDateTime_(now),
+    message: message
+  }, message);
 }
 
 const FRONTEND_BASE_URL_ = 'https://sidampak.my.id';

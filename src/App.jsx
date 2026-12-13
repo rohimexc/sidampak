@@ -2215,14 +2215,40 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   // setTimeout/sessionStorage seperti versi sebelumnya (yang TIDAK
   // benar-benar mengirim apa pun).
   const showLogbookSkeleton = useDelayedLoading(isLogbooksLoading && logbooks.length === 0, 1000);
+  const [reminderModal, setReminderModal] = useState({ isOpen: false, targetRole: 'auto', result: null, error: '' });
 
-  const handleSendReminder = async () => {
+  const pendingMentorCount = useMemo(
+    () => logbooks.filter(l => l.status === 'Menunggu Persetujuan Mentor').length,
+    [logbooks],
+  );
+  const pendingDplCount = useMemo(
+    () => logbooks.filter(l => l.status === 'Menunggu Persetujuan DPL').length,
+    [logbooks],
+  );
+
+  const openReminderModal = () => {
+    setReminderModal({ isOpen: true, targetRole: 'auto', result: null, error: '' });
+  };
+
+  const handleSendReminder = async (targetRole = reminderModal.targetRole || 'auto') => {
     setIsReminding(true);
+    setReminderModal(prev => ({ ...prev, error: '' }));
     try {
-      const result = await api.sendReminder(profile.nim);
-      showToast(result.message || 'Reminder terkirim.', 'success');
+      const result = await api.sendReminder(profile.nim, targetRole);
+      setReminderModal(prev => ({ ...prev, result, error: '' }));
+      if (result?.anySuccess) {
+        showToast('Reminder berhasil dikirim.', 'success');
+      } else if (result?.noPending) {
+        showToast('Belum ada logbook/laporan yang menunggu persetujuan.', 'warning');
+      } else if (result?.allSkipped) {
+        showToast('Reminder sudah pernah dikirim dalam 3×24 jam terakhir.', 'warning');
+      } else {
+        showToast('Pengiriman reminder gagal. Periksa rincian status.', 'error');
+      }
     } catch (err) {
-      showToast(err.message || 'Gagal mengirim reminder. Cek koneksi internet Anda.', 'error');
+      const msg = err.message || 'Gagal mengirim reminder. Cek koneksi internet Anda.';
+      setReminderModal(prev => ({ ...prev, error: msg }));
+      showToast(msg, 'error');
     } finally {
       setIsReminding(false);
     }
@@ -2470,7 +2496,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
               Lihat Semua
             </button>
             <button 
-              onClick={handleSendReminder} 
+              onClick={openReminderModal} 
               disabled={isReminding}
               className={`text-[10px] font-bold flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition-colors
                 ${isReminding ? 'bg-slate-200 dark:bg-slate-600 text-slate-500 dark:text-slate-400 cursor-not-allowed' : 'text-indigo-600 bg-indigo-50 hover:bg-indigo-100'}`}
@@ -2627,6 +2653,160 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         </button>
         
       </div>
+
+      {reminderModal.isOpen && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-800 w-full sm:max-w-lg rounded-t-[2rem] sm:rounded-[2rem] p-6 shadow-2xl border border-slate-100 dark:border-slate-700 max-h-[90vh] overflow-y-auto space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <Bell className="w-5 h-5 text-indigo-500" /> Kirim Reminder Review
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Tautan review akan dikirim lewat WhatsApp & Email ke pembimbing.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isReminding && setReminderModal(prev => ({ ...prev, isOpen: false }))}
+                className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-700 space-y-2 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">Menunggu Mentor:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">{pendingMentorCount} logbook</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500 dark:text-slate-400 font-semibold">Menunggu DPL:</span>
+                <span className="font-bold text-slate-800 dark:text-slate-100">{pendingDplCount} logbook</span>
+              </div>
+              <div className="border-t border-slate-200 dark:border-slate-700 pt-2 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                <p><span className="font-bold">Mentor:</span> {profile.mentorNama || '-'} ({profile.mentorWa || 'WA kosong'} • {profile.mentorEmail || 'Email kosong'})</p>
+                <p><span className="font-bold">DPL:</span> {profile.dplNama || '-'} ({profile.dplWa || 'WA kosong'} • {profile.dplEmail || 'Email kosong'})</p>
+              </div>
+            </div>
+
+            {(!profile.mentorEmail && !profile.dplNuptk) && (
+              <div className="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 rounded-2xl p-3.5 text-xs text-rose-700 dark:text-rose-200 flex items-center justify-between gap-3">
+                <span>Data kontak Mentor & DPL belum lengkap di Profil.</span>
+                <button
+                  type="button"
+                  onClick={() => { setReminderModal(prev => ({ ...prev, isOpen: false })); onEditProfile(); }}
+                  className="px-3 py-1.5 bg-rose-600 text-white rounded-xl font-bold shrink-0"
+                >
+                  Lengkapi Profil
+                </button>
+              </div>
+            )}
+
+            {!reminderModal.result && (
+              <div className="space-y-2">
+                <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Pilih Tujuan Pengiriman</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'auto', label: 'Yang Menunggu' },
+                    { id: 'mentor', label: 'Mentor Saja' },
+                    { id: 'dpl', label: 'DPL Saja' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={isReminding}
+                      onClick={() => setReminderModal(prev => ({ ...prev, targetRole: opt.id }))}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition-colors ${
+                        reminderModal.targetRole === opt.id
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {reminderModal.error && (
+              <div className="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 rounded-2xl p-3.5 text-xs text-rose-700 dark:text-rose-200">
+                {reminderModal.error}
+              </div>
+            )}
+
+            {reminderModal.result && (
+              <div className="space-y-2.5">
+                {reminderModal.result.noPending ? (
+                  <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                    {reminderModal.result.message}
+                  </div>
+                ) : (
+                  (reminderModal.result.results || []).map((r, idx) => {
+                    const via = r.type === 'wa' ? 'WhatsApp' : 'Email';
+                    if (r.success) {
+                      return (
+                        <div key={idx} className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-3.5 text-xs text-emerald-800 dark:text-emerald-200 leading-relaxed">
+                          <p className="font-bold flex items-center gap-1.5 mb-1">
+                            <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" /> {r.role} • {via} Berhasil Dikirim
+                          </p>
+                          <p>
+                            Terkirim ke <b>{r.nama}</b> ({r.target}) pada <b>{r.sentAtLabel}</b>.
+                            {r.nextAllowedLabel && <> Pengiriman ulang dapat dilakukan setelah 3×24 jam, yaitu pada <b>{r.nextAllowedLabel}</b>.</>}
+                          </p>
+                        </div>
+                      );
+                    }
+                    if (r.skipped) {
+                      return (
+                        <div key={idx} className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-3.5 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                          <p className="font-bold flex items-center gap-1.5 mb-1">
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" /> {r.role} • {via} Sudah Pernah Dikirim
+                          </p>
+                          <p>
+                            {r.error || 'Sudah dikirimi reminder dalam 3×24 jam terakhir.'}
+                            {r.sisaJam ? ` (sekitar ${r.sisaJam} jam lagi)` : ''}
+                          </p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div key={idx} className="bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 rounded-2xl p-3.5 text-xs text-rose-800 dark:text-rose-200 leading-relaxed">
+                        <p className="font-bold flex items-center gap-1.5 mb-1">
+                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" /> {r.role} • {via} Gagal Terkirim
+                        </p>
+                        <p>
+                          Pengiriman melalui <b>{via}</b> ke {r.target} saat ini tidak berfungsi atau gagal ({r.error || 'layanan bermasalah'}). Silakan coba lagi nanti atau periksa penulisan nomor/email di Profil.
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isReminding}
+                onClick={() => setReminderModal(prev => ({ ...prev, isOpen: false }))}
+                className="px-5 py-3 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold disabled:opacity-50"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                disabled={isReminding || (!profile.mentorEmail && !profile.dplNuptk)}
+                onClick={() => handleSendReminder(reminderModal.targetRole)}
+                className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {isReminding ? <><ButtonSpinner className="w-4 h-4" /> Mengirim...</> : <><Send className="w-4 h-4" /> {reminderModal.result ? 'Kirim Ulang / Cek Lagi' : 'Kirim Reminder'}</>}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

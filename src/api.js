@@ -535,7 +535,7 @@ export const api = {
   // Reminder WhatsApp ke Mentor & DPL (lihat handleSendReminder_ di
   // Api.gs) -- server yang benar-benar mengirim lewat gateway WA &
   // mencatat cooldown, BUKAN simulasi seperti versi sebelumnya.
-  sendReminder: (nim) => apiPost('sendReminder', { nim }),
+  sendReminder: (nim, targetRole = 'auto') => apiPost('sendReminder', { nim, targetRole }),
 
   // ---------------------------------------------------------------------
   // --- ADMIN FAKULTAS / KOPRODI ---
