@@ -580,6 +580,15 @@ export const api = {
   adminUniversitasLogin: (email, password) =>
     apiPost('adminUniversitasLogin', { email, password }),
 
+  // Agregasi Tab Ringkasan langsung dari PostgreSQL RPC (hemat Egress, tidak
+  // menarik ribuan baris mahasiswa mentah).
+  getSuperAdminRingkasan: (token, opts = {}) =>
+    swr(`superAdminRingkasan_${token}`, () => apiGet('getSuperAdminRingkasan', { token }), {
+      onCacheHit: opts.onCacheHit,
+      maxAgeMs: 5 * 60 * 1000,
+      skipIfFresh: true,
+    }),
+
   // Data mahasiswa (list utama) -- sering berubah (status logbook/
   // laporan), jadi cache PENDEK (5 menit) dengan stale-while-revalidate:
   // buka tab yang sama lagi -> tampil instan dari cache, sambil diam-diam
@@ -725,6 +734,7 @@ export const api = {
   superAdminUpdateMahasiswa: async (token, { nim, nama, wa, email, prodi, fakultas }) => {
     const result = await apiPost('superAdminUpdateMahasiswa', { token, nim, nama, wa, email, prodi, fakultas });
     cacheClearPrefix('superAdminData_');
+    cacheClearPrefix('superAdminRingkasan_');
     return result;
   },
   // Reset password (VERSI ACAK) TIDAK perlu bersihkan cache apa pun --
@@ -750,6 +760,7 @@ export const api = {
     const result = await apiPost('superAdminUpdateDosen', { token, nuptk, nama, jabatan, wa, email });
     cacheClearPrefix('superAdminData_');
     cacheClearPrefix('superAdminDplList_');
+    cacheClearPrefix('superAdminRingkasan_');
     return result;
   },
 
@@ -832,6 +843,7 @@ export const api = {
     cacheClearPrefix('superAdminLogbook_');
     cacheClearPrefix('superAdminLaporan_');
     cacheClearPrefix('superAdminData_');
+    cacheClearPrefix('superAdminRingkasan_');
     return result;
   },
 };

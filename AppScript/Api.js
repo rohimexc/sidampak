@@ -123,6 +123,8 @@ function doGet(e) {
         return handleGetMahasiswaDetailForAdmin_(e.parameter);
       case 'getSuperAdminData':
         return handleGetSuperAdminData_(e.parameter);
+      case 'getSuperAdminRingkasan':
+        return handleGetSuperAdminRingkasan_(e.parameter);
       case 'getSuperAdminMeta':
         return handleGetSuperAdminMeta_(e.parameter);
       case 'superAdminGetAdminAkses':

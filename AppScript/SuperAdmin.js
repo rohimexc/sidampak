@@ -167,6 +167,20 @@ function handleGetSuperAdminMeta_(params) {
   });
 }
 
+/**
+ * GET ?action=getSuperAdminRingkasan&token=...
+ * Mengambil agregasi Tab Ringkasan langsung dari PostgreSQL RPC
+ * (get_super_admin_ringkasan) sehingga tidak menarik ribuan baris
+ * mentah dari Supabase.
+ */
+function handleGetSuperAdminRingkasan_(params) {
+  const tokenInfo = verifySuperAdminToken_(params.token);
+  if (!tokenInfo.valid) return errorResponse_('Sesi tidak valid: ' + tokenInfo.reason, 'INVALID_TOKEN');
+
+  const data = callSupabaseRpc_('get_super_admin_ringkasan', {});
+  return successResponse_(data || {});
+}
+
 // ===================================================================
 // HANDLER: DATA MAHASISWA LINTAS UNIVERSITAS (tanpa batas scope)
 // ===================================================================

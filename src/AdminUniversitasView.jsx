@@ -250,47 +250,21 @@ const StatCard = ({ icon: Icon, value, label, tone }) => (
 // =====================================================================
 // TAB: RINGKASAN
 // =====================================================================
-const RingkasanTab = ({ mahasiswaList, fakultasOptions, onRefresh, isLoading }) => {
+const RingkasanTab = ({ ringkasanData, fakultasOptions, onRefresh, isLoading }) => {
   const summary = useMemo(() => {
-    const total = mahasiswaList.length;
-    const laporanDisetujui = mahasiswaList.filter(m => m.statusLaporan === 'Disetujui').length;
-    const logbookPending = mahasiswaList.reduce((acc, m) => acc + (m.logbookCount?.pending || 0), 0);
-    const perluPerhatian = mahasiswaList.filter(m => m.isAtRisk).length;
-    // DPL unik (berdasarkan NUPTK) yang benar-benar sedang membimbing
-    // -- mahasiswa tanpa DPL (dplNuptk kosong) tidak ikut dihitung.
-    const dplSet = new Set(mahasiswaList.filter(m => m.dplNuptk).map(m => m.dplNuptk));
-    return { total, laporanDisetujui, logbookPending, perluPerhatian, dplTerlibat: dplSet.size };
-  }, [mahasiswaList]);
+    const s = ringkasanData?.summary || {};
+    return {
+      total: s.total ?? 0,
+      laporanDisetujui: s.laporanDisetujui ?? 0,
+      logbookPending: s.logbookPending ?? 0,
+      perluPerhatian: s.perluPerhatian ?? 0,
+      dplTerlibat: s.dplTerlibat ?? 0,
+    };
+  }, [ringkasanData]);
 
-  const rekapFakultas = useMemo(() => {
-    const map = {};
-    mahasiswaList.forEach(m => {
-      const key = m.fakultas || 'Tanpa Fakultas';
-      if (!map[key]) map[key] = { fakultas: key, jumlah: 0, laporanDisetujui: 0, perluPerhatian: 0, totalProgress: 0 };
-      map[key].jumlah += 1;
-      if (m.statusLaporan === 'Disetujui') map[key].laporanDisetujui += 1;
-      if (m.isAtRisk) map[key].perluPerhatian += 1;
-      map[key].totalProgress += (m.progressPercentage || 0);
-    });
-    return Object.values(map)
-      .map(r => ({ ...r, avgProgress: r.jumlah > 0 ? Math.round(r.totalProgress / r.jumlah) : 0 }))
-      .sort((a, b) => b.jumlah - a.jumlah);
-  }, [mahasiswaList]);
+  const rekapFakultas = useMemo(() => ringkasanData?.rekapFakultas || [], [ringkasanData]);
 
-  const rekapJenisProgram = useMemo(() => {
-    const map = {};
-    mahasiswaList.forEach(m => {
-      const key = m.jenisProgram || 'Belum Ditentukan';
-      if (!map[key]) map[key] = { jenisProgram: key, jumlah: 0, laporanDisetujui: 0, perluPerhatian: 0, totalProgress: 0 };
-      map[key].jumlah += 1;
-      if (m.statusLaporan === 'Disetujui') map[key].laporanDisetujui += 1;
-      if (m.isAtRisk) map[key].perluPerhatian += 1;
-      map[key].totalProgress += (m.progressPercentage || 0);
-    });
-    return Object.values(map)
-      .map(r => ({ ...r, avgProgress: r.jumlah > 0 ? Math.round(r.totalProgress / r.jumlah) : 0 }))
-      .sort((a, b) => b.jumlah - a.jumlah);
-  }, [mahasiswaList]);
+  const rekapJenisProgram = useMemo(() => ringkasanData?.rekapJenisProgram || [], [ringkasanData]);
 
   // --- Rekap per DPL: satu-satunya tabel yang punya search/filter/
   // pagination -- daftar dosen se-universitas bisa sangat panjang,
@@ -301,25 +275,25 @@ const RingkasanTab = ({ mahasiswaList, fakultasOptions, onRefresh, isLoading }) 
   const [dplCurrentPage, setDplCurrentPage] = useState(1);
 
   // Filter berdasarkan Fakultas dilakukan di level MAHASISWA dulu
-  // (sebelum diagregasi per DPL) -- supaya "DPL yang membimbing
-  // mahasiswa Fakultas X" benar-benar cuma menghitung bimbingan di
-  // fakultas itu, bukan seluruh bimbingannya di fakultas lain juga.
+  // (sudah dikelompokkan per fakultas + DPL di RPC PostgreSQL),
+  // lalu digabungkan per DPL saat dplFilterFakultas === 'semua'.
   const rekapDpl = useMemo(() => {
-    const scoped = dplFilterFakultas === 'semua' ? mahasiswaList : mahasiswaList.filter(m => m.fakultas === dplFilterFakultas);
+    const rows = ringkasanData?.rekapDplByFakultas || [];
+    const scoped = dplFilterFakultas === 'semua' ? rows : rows.filter(r => r.fakultas === dplFilterFakultas);
     const map = {};
-    scoped.forEach(m => {
-      const key = m.dplNuptk || 'Belum Ditentukan';
-      const nama = m.dplNuptk ? (m.dplNama || 'Tanpa Nama') : 'Belum Ditentukan';
+    scoped.forEach(r => {
+      const key = r.nuptk || 'Belum Ditentukan';
+      const nama = r.nama || 'Belum Ditentukan';
       if (!map[key]) map[key] = { nuptk: key, nama, jumlah: 0, laporanDisetujui: 0, perluPerhatian: 0, totalProgress: 0 };
-      map[key].jumlah += 1;
-      if (m.statusLaporan === 'Disetujui') map[key].laporanDisetujui += 1;
-      if (m.isAtRisk) map[key].perluPerhatian += 1;
-      map[key].totalProgress += (m.progressPercentage || 0);
+      map[key].jumlah += (r.jumlah || 0);
+      map[key].laporanDisetujui += (r.laporanDisetujui || 0);
+      map[key].perluPerhatian += (r.perluPerhatian || 0);
+      map[key].totalProgress += (r.totalProgress || 0);
     });
     return Object.values(map)
       .map(r => ({ ...r, avgProgress: r.jumlah > 0 ? Math.round(r.totalProgress / r.jumlah) : 0 }))
       .sort((a, b) => b.jumlah - a.jumlah);
-  }, [mahasiswaList, dplFilterFakultas]);
+  }, [ringkasanData, dplFilterFakultas]);
 
   const rekapDplFiltered = useMemo(() => {
     const term = (dplSearchTerm || '').toLowerCase();
@@ -2436,7 +2410,7 @@ export default function AdminUniversitasView() {
   const [session, setSession] = useState(() => superAdminSession.get());
   const [activeTab, setActiveTab] = useState('ringkasan');
   const [toast, setToast] = useState({ message: '', type: 'success' });
-  const [mahasiswaForRingkasan, setMahasiswaForRingkasan] = useState([]);
+  const [ringkasanData, setRingkasanData] = useState(null);
   const [fakultasOptions, setFakultasOptions] = useState([]);
   const [isLoadingRingkasan, setIsLoadingRingkasan] = useState(true);
   // Tema: 'light' | 'dark' -- pola & penyimpanan SAMA PERSIS dengan
@@ -2469,18 +2443,16 @@ export default function AdminUniversitasView() {
   const loadRingkasan = useCallback(() => {
     if (!session?.token) return;
     setIsLoadingRingkasan(true);
-    return api.getSuperAdminData(session.token, {}, {
-      // Cache hit -> tampil INSTAN, spinner langsung berhenti, sambil
-      // fetch fresh tetap jalan di belakang layar (lihat swr() di api.js).
+    return api.getSuperAdminRingkasan(session.token, {
       onCacheHit: (data) => {
-        setMahasiswaForRingkasan(data.mahasiswa || []);
-        setFakultasOptions(data.fakultasOptions || []);
+        setRingkasanData(data || null);
+        setFakultasOptions(data?.fakultasOptions || []);
         setIsLoadingRingkasan(false);
       },
     })
       .then((data) => {
-        setMahasiswaForRingkasan(data.mahasiswa || []);
-        setFakultasOptions(data.fakultasOptions || []);
+        setRingkasanData(data || null);
+        setFakultasOptions(data?.fakultasOptions || []);
       })
       .catch((err) => {
         if (String(err.message || '').toLowerCase().includes('sesi') || String(err.message || '').includes('INVALID_TOKEN')) {
@@ -2543,7 +2515,7 @@ export default function AdminUniversitasView() {
         {activeTab === 'ringkasan' && (
           isLoadingRingkasan
             ? <div className="py-16"><Loader2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400 animate-spin mx-auto" /></div>
-            : <RingkasanTab mahasiswaList={mahasiswaForRingkasan} fakultasOptions={fakultasOptions} onRefresh={loadRingkasan} isLoading={isLoadingRingkasan} />
+            : <RingkasanTab ringkasanData={ringkasanData} fakultasOptions={fakultasOptions} onRefresh={loadRingkasan} isLoading={isLoadingRingkasan} />
         )}
         {activeTab === 'mahasiswa' && <MahasiswaTab token={session.token} showToast={showToast} />}
         {activeTab === 'masterdata' && <MasterDataTab token={session.token} showToast={showToast} />}
