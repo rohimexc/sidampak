@@ -13,6 +13,7 @@ import 'leaflet/dist/leaflet.css';
 
 import { api, session, localDrafts, theme, pingServer, DAILY_WRITE_WARNING } from './api';
 import { useDelayedLoading, TopPreloaderBar, DashboardSkeleton, LogbookCardsSkeleton } from './LoadingSkeletons';
+import { PhotoLightbox } from './PhotoLightbox';
 
 // --- MOCK DATA & CONSTANTS (yang TIDAK datang dari server) ---
 // Daftar ini dipakai sebagai fallback kalau getMasterData() belum selesai
@@ -985,7 +986,22 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   const [step, setStep] = useState(1);
   const [isSaving, setIsSaving] = useState(false); // khusus tombol "Simpan Berkas" (Bagian 4, lewat Apps Script)
   const [isReminding, setIsReminding] = useState(false);
-  const [dismissedInfo, setDismissedInfo] = useState({ step3Reminder: false, step3DplHelp: false, step4Docs: false });
+  const [logbookFilter, setLogbookFilter] = useState('semua');
+  const [dismissedInfo, setDismissedInfo] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sidampak_dismissed_info');
+      if (saved) return { step3Reminder: false, step3DplHelp: false, step4Docs: false, ...JSON.parse(saved) };
+    } catch { /* ignore */ }
+    return { step3Reminder: false, step3DplHelp: false, step4Docs: false };
+  });
+  const dismissBanner = (key) => {
+    setDismissedInfo(prev => {
+      const next = { ...prev, [key]: true };
+      try { localStorage.setItem('sidampak_dismissed_info', JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const [dirtySteps, setDirtySteps] = useState({ 1: false, 2: false, 3: false });
   // isSavingStep: loading terpisah per bagian (1/2/3) -- masing-masing
   // punya tombol "Simpan Bagian Ini" sendiri yang langsung ke Supabase,
   // TIDAK saling mengunci tombol bagian lain.
@@ -1151,7 +1167,10 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   const [mapPinPos, setMapPinPos] = useState(null);
   const [tempLokasi, setTempLokasi] = useState('');
 
-  const handleChange = (field, value) => setFormData(prev => ({ ...prev, [field]: value }));
+  const handleChange = (field, value) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+    setDirtySteps(prev => ({ ...prev, [step]: true }));
+  };
   // Wrapper khusus field nomor WA (WA mahasiswa, WA Mentor, WA DPL) --
   // menerapkan sanitizeWaNumber (helper level-modul) supaya ketiganya
   // realtime hanya menerima angka dan selalu diawali "628", sama seperti
@@ -1190,6 +1209,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
       dplWa: found?.wa || '62',
       dplEmail: found?.email || '',
     }));
+    setDirtySteps(prev => ({ ...prev, 3: true }));
   };
 
   const addMataKuliah = () => {
@@ -1327,6 +1347,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
     setIsSavingStep(prev => ({ ...prev, 1: true }));
     try {
       await api.saveProfilStep1(currentNim, password, formData);
+      setDirtySteps(prev => ({ ...prev, 1: false }));
       showToast('Bagian 1 (Data Diri & Penugasan) berhasil disimpan.');
       // Kabari App.jsx supaya Dashboard dkk langsung lihat data terbaru
       // ini -- tanpa ini, Dashboard tetap pakai data lama sampai reload.
@@ -1354,6 +1375,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
     setIsSavingStep(prev => ({ ...prev, 2: true }));
     try {
       await api.saveProfilStep2(currentNim, password, formData.mataKuliah);
+      setDirtySteps(prev => ({ ...prev, 2: false }));
       showToast('Bagian 2 (Mata Kuliah) berhasil disimpan.');
       onBagianSaved?.({ mataKuliah: formData.mataKuliah });
     } catch (err) {
@@ -1377,6 +1399,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
     setIsSavingStep(prev => ({ ...prev, 3: true }));
     try {
       await api.saveProfilStep3(currentNim, password, formData);
+      setDirtySteps(prev => ({ ...prev, 3: false }));
       showToast('Bagian 3 (Mentor & DPL) berhasil disimpan.');
       onBagianSaved?.({
         mentorNama: formData.mentorNama, mentorJabatan: formData.mentorJabatan,
@@ -1618,7 +1641,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                 </div>
                 <button
                   type="button"
-                  onClick={() => setDismissedInfo(prev => ({ ...prev, step3Reminder: true }))}
+                  onClick={() => dismissBanner('step3Reminder')}
                   aria-label="Tutup informasi"
                   className="p-1.5 -mr-1 -mt-1 text-amber-500 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-800/40 rounded-xl transition-colors shrink-0"
                 >
@@ -1676,7 +1699,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                   </p>
                   <button
                     type="button"
-                    onClick={() => setDismissedInfo(prev => ({ ...prev, step3DplHelp: true }))}
+                    onClick={() => dismissBanner('step3DplHelp')}
                     aria-label="Tutup informasi"
                     className="p-1 -mr-1 -mt-1 text-slate-400 dark:text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded-lg transition-colors shrink-0"
                   >
@@ -1709,7 +1732,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                 </p>
                 <button
                   type="button"
-                  onClick={() => setDismissedInfo(prev => ({ ...prev, step4Docs: true }))}
+                  onClick={() => dismissBanner('step4Docs')}
                   aria-label="Tutup informasi"
                   className="p-1.5 -mr-1 -mt-1 text-emerald-500 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-800/40 rounded-xl transition-colors shrink-0"
                 >
@@ -1782,7 +1805,18 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
             disabled={isSavingStep[step]}
             className="w-full py-3.5 font-bold rounded-2xl border-2 border-indigo-200 dark:border-indigo-500/40 text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors flex justify-center items-center gap-2 disabled:opacity-60"
           >
-            {isSavingStep[step] ? <><ButtonSpinner /> Menyimpan Bagian {step}...</> : <><CheckCircle className="w-4 h-4" /> Simpan Bagian Ini</>}
+            {isSavingStep[step] ? (
+              <><ButtonSpinner /> Menyimpan Bagian {step}...</>
+            ) : (
+              <>
+                <CheckCircle className="w-4 h-4" /> Simpan Bagian Ini
+                {dirtySteps[step] && (
+                  <span className="ml-1 px-2 py-0.5 text-[10px] rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-200">
+                    Belum disimpan
+                  </span>
+                )}
+              </>
+            )}
           </button>
         )}
 
@@ -1794,7 +1828,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
           )}
           {step < 4 ? (
             <button 
-              onClick={() => {
+              onClick={async () => {
                 if (step === 1 && !validateStep1()) { 
                   showToast('Lengkapi data wajib (Nama, WA, Email, Prodi, & Lokasi)', 'error'); 
                   return; 
@@ -1802,6 +1836,11 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                 if (step === 3 && !validateStep3()) {
                   showToast('Cek kembali format WA dan NUPTK DPL', 'error');
                   return;
+                }
+                if (dirtySteps[step] && session.getPassword()) {
+                  if (step === 1) await handleSaveStep1();
+                  else if (step === 2) await handleSaveStep2();
+                  else if (step === 3) await handleSaveStep3();
                 }
                 setStep(step + 1);
               }} 
@@ -1976,6 +2015,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [isReminding, setIsReminding] = useState(false);
+  const [logbookFilter, setLogbookFilter] = useState('semua');
 
   // Menghitung semua jam asalkan statusnya BUKAN 'Draf'
   const mkProgress = useMemo(() => {
@@ -2283,7 +2323,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           </div>
         )}
 
-        <div className="flex justify-between items-center mb-5">
+        <div className="flex justify-between items-center mb-3">
           <h2 className="text-lg font-extrabold text-slate-800 dark:text-slate-100">Logbook Terbaru</h2>
           <div className="flex gap-2">
             {onRefresh && (
@@ -2314,10 +2354,47 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           </div>
         </div>
 
+        {logbooks.length > 0 && (
+          <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3 no-scrollbar">
+            {[
+              { id: 'semua', label: 'Semua' },
+              { id: 'revisi', label: 'Perlu Revisi', count: logbooks.filter(l => (l.status || '').includes('Revisi')).length },
+              { id: 'menunggu', label: 'Menunggu' },
+              { id: 'disetujui', label: 'Disetujui' },
+            ].map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setLogbookFilter(chip.id)}
+                className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors flex items-center gap-1.5 ${
+                  logbookFilter === chip.id
+                    ? 'bg-slate-900 dark:bg-indigo-600 text-white'
+                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
+              >
+                {chip.label}
+                {chip.count > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${logbookFilter === chip.id ? 'bg-rose-500 text-white' : 'bg-rose-100 text-rose-600 dark:bg-rose-900/40 dark:text-rose-300'}`}>
+                    {chip.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="space-y-4">
           <TopPreloaderBar active={(isLogbooksLoading && logbooks.length === 0) || isLaporanLoading} />
           {showLogbookSkeleton && <LogbookCardsSkeleton count={3} />}
-          {logbooks.slice(0, 5).map(lb => (
+          {logbooks
+            .filter((lb) => {
+              if (logbookFilter === 'revisi') return (lb.status || '').includes('Revisi');
+              if (logbookFilter === 'menunggu') return (lb.status || '').includes('Menunggu');
+              if (logbookFilter === 'disetujui') return lb.status === 'Disetujui';
+              return true;
+            })
+            .slice(0, 5)
+            .map(lb => (
             <div key={lb.id} className={`relative bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border transition-colors group overflow-hidden
               ${lb.status.includes('Revisi') ? 'border-rose-200 shadow-rose-100/50' : 'border-slate-100 dark:border-slate-700 hover:border-indigo-100'}`}>
               
@@ -2444,6 +2521,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   const [sortConfig, setSortConfig] = useState({ key: 'tanggal', direction: 'desc' });
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const handleConfirmDelete = async (id) => {
     setDeletingId(id);
     try {
@@ -2829,7 +2907,14 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
                         {lb.foto && lb.foto.length > 0 ? (
                           <div className="flex gap-1.5 flex-wrap">
                             {lb.foto.map((img, idx) => (
-                              <img key={idx} loading="lazy" src={getSafeImageUrl(img)} alt={`Doc ${idx}`} className="h-8 w-8 object-cover rounded shadow-sm border border-slate-200 dark:border-slate-600" />
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setLightbox({ images: lb.foto.map(getSafeImageUrl), index: idx })}
+                                className="focus:outline-none"
+                              >
+                                <img loading="lazy" src={getSafeImageUrl(img)} alt={`Doc ${idx}`} className="h-8 w-8 object-cover rounded shadow-sm border border-slate-200 dark:border-slate-600 hover:opacity-80 transition-opacity" />
+                              </button>
                             ))}
                           </div>
                         ) : (
@@ -2926,6 +3011,12 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
           </div>
         </div>
       )}
+      <PhotoLightbox
+        images={lightbox.images}
+        index={lightbox.index}
+        onClose={() => setLightbox({ images: [], index: -1 })}
+        onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
+      />
     </div>
   );
 };
@@ -2958,6 +3049,7 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
   });
   
   const [kegiatanOptions, setKegiatanOptions] = useState(KEGIATAN_DEFAULT);
+  const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditMode = !!editingLogbook;
@@ -3263,7 +3355,13 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mt-3">
             {formData.foto.map((imgSrc, index) => (
               <div key={index} className="relative group rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-600 aspect-square">
-                <img loading="lazy" src={getSafeImageUrl(imgSrc)} alt={`Bukti ${index + 1}`} className="w-full h-full object-cover" />
+                <img
+                  loading="lazy"
+                  src={getSafeImageUrl(imgSrc)}
+                  alt={`Bukti ${index + 1}`}
+                  onClick={() => setLightbox({ images: formData.foto.map(getSafeImageUrl), index })}
+                  className="w-full h-full object-cover cursor-pointer"
+                />
                 <button 
                   onClick={() => removeFoto(index)}
                   disabled={isBusy}
@@ -3311,6 +3409,12 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
           {isSubmitting ? <><ButtonSpinner /> Mengirim...</> : <><Send className="w-5 h-5" /> Submit</>}
         </button>
       </div>
+      <PhotoLightbox
+        images={lightbox.images}
+        index={lightbox.index}
+        onClose={() => setLightbox({ images: [], index: -1 })}
+        onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
+      />
     </div>
   );
 };

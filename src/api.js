@@ -618,14 +618,17 @@ export const api = {
   // jadi mode paginasi). `search` (opsional, mode paginasi saja) mencari
   // nama/NIM DI SERVER supaya tetap menjangkau seluruh universitas
   // walau datanya dipaginasi per halaman.
-  getSuperAdminData: (token, { tahunAjaranId, fakultas, prodi, search, page, pageSize } = {}, opts = {}) =>
-    swr(`superAdminData_${token}_${tahunAjaranId || 'all'}_${fakultas || 'all'}_${prodi || 'all'}_${search || 'none'}_p${page || 0}_${pageSize || 0}`, () =>
+  getSuperAdminData: (token, { tahunAjaranId, fakultas, prodi, search, statusFilter, onlyAtRisk, onlyMitraKosong, page, pageSize } = {}, opts = {}) =>
+    swr(`superAdminData_${token}_${tahunAjaranId || 'all'}_${fakultas || 'all'}_${prodi || 'all'}_${search || 'none'}_${statusFilter || 'all'}_${onlyAtRisk ? 1 : 0}_${onlyMitraKosong ? 1 : 0}_p${page || 0}_${pageSize || 0}`, () =>
       adminRequest('getSuperAdminData', {
         token,
         tahunAjaranId: tahunAjaranId || '',
         fakultas: fakultas || '',
         prodi: prodi || '',
         search: search || '',
+        statusFilter: statusFilter || '',
+        onlyAtRisk: !!onlyAtRisk,
+        onlyMitraKosong: !!onlyMitraKosong,
         page: page || '',
         pageSize: pageSize || '',
       }), {

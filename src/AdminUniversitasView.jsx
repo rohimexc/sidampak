@@ -1032,6 +1032,9 @@ const MahasiswaTab = ({ token, showToast }) => {
         fakultas: selectedFakultas === 'semua' ? '' : selectedFakultas,
         prodi: selectedProdi === 'semua' ? '' : selectedProdi,
         search: debouncedSearch,
+        statusFilter: statusFilter === 'semua' ? '' : statusFilter,
+        onlyAtRisk,
+        onlyMitraKosong,
         page, // WAJIB diisi -- menandakan ke server ini mode paginasi (lihat catatan di api.js)
         pageSize,
       }, {
@@ -1045,14 +1048,14 @@ const MahasiswaTab = ({ token, showToast }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [token, selectedTahun, selectedFakultas, selectedProdi, debouncedSearch, page]);
+  }, [token, selectedTahun, selectedFakultas, selectedProdi, debouncedSearch, statusFilter, onlyAtRisk, onlyMitraKosong, page]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
   // Ganti filter apa pun (kecuali pindah halaman itu sendiri) -> selalu
   // kembali ke halaman 1, supaya tidak "terdampar" di halaman yang
   // ternyata sudah tidak ada untuk kombinasi filter yang baru.
-  useEffect(() => { setPage(1); }, [selectedTahun, selectedFakultas, selectedProdi, debouncedSearch]);
+  useEffect(() => { setPage(1); }, [selectedTahun, selectedFakultas, selectedProdi, debouncedSearch, statusFilter, onlyAtRisk, onlyMitraKosong]);
 
   // Reset prodi terpilih kalau fakultas berubah (prodi lama mungkin sudah tidak relevan)
   useEffect(() => { setSelectedProdi('semua'); }, [selectedFakultas]);
@@ -1062,37 +1065,11 @@ const MahasiswaTab = ({ token, showToast }) => {
     return prodiOptions.filter(p => p.fakultas === selectedFakultas).map(p => p.nama);
   }, [prodiOptions, selectedFakultas]);
 
-  // PENTING -- BEDA dari searchTerm (server-side, lihat catatan di
-  // atas): statusFilter/onlyAtRisk/onlyMitraKosong TIDAK BISA dipindah
-  // ke server, karena isAtRisk/statusLaporan/dst adalah field HASIL
-  // AGREGASI (dihitung dari Logbook/Laporan/dst), bukan kolom mentah
-  // di tabel Mahasiswa yang bisa difilter PostgREST secara langsung.
-  // Ketiganya jadi HANYA menyaring di antara `pageSize` mahasiswa yang
-  // SUDAH TERMUAT di halaman saat ini -- badge jumlah di tombolnya
-  // sengaja TIDAK ditampilkan (beda dari versi sebelum paginasi) untuk
-  // menghindari kesan "ini total se-universitas", padahal bukan.
-  const filteredPageData = useMemo(() => {
-    let rows = mahasiswaList;
-    if (statusFilter !== 'semua') rows = rows.filter(m => m.statusLaporan === statusFilter);
-    if (onlyAtRisk) rows = rows.filter(m => m.isAtRisk);
-    if (onlyMitraKosong) rows = rows.filter(m => !m.mitra);
-    return rows;
-  }, [mahasiswaList, statusFilter, onlyAtRisk, onlyMitraKosong]);
+  // Semua filter (termasuk statusFilter, onlyAtRisk, onlyMitraKosong)
+  // sekarang dieksekusi di server (sidampak-admin Edge Function)
+  // sehingga langsung menjangkau seluruh universitas.
+  const filteredPageData = mahasiswaList;
 
-  const hasPageOnlyFilterActive = statusFilter !== 'semua' || onlyAtRisk || onlyMitraKosong;
-
-  /**
-   * Export Excel HARUS tetap mencakup SEMUA mahasiswa yang cocok
-   * filter server (tahun/fakultas/prodi/pencarian) -- BUKAN cuma
-   * halaman yang sedang tampil di layar. Karena sekarang datanya
-   * dipaginasi, fungsi ini me-loop memanggil server halaman demi
-   * halaman (masing-masing tetap kecil & aman, lihat catatan paginasi
-   * di atas) sampai semua halaman terkumpul, BARU menerapkan
-   * statusFilter/onlyAtRisk/onlyMitraKosong (yang memang cuma bisa
-   * dihitung client-side) ke SELURUH data yang terkumpul itu -- supaya
-   * hasil export tetap benar mencerminkan filter yang aktif, bukan
-   * cuma apa yang kebetulan terlihat di halaman saat ini.
-   */
   const fetchAllMatchingForExport = async () => {
     const collected = [];
     let p = 1;
@@ -1104,6 +1081,9 @@ const MahasiswaTab = ({ token, showToast }) => {
         fakultas: selectedFakultas === 'semua' ? '' : selectedFakultas,
         prodi: selectedProdi === 'semua' ? '' : selectedProdi,
         search: debouncedSearch,
+        statusFilter: statusFilter === 'semua' ? '' : statusFilter,
+        onlyAtRisk,
+        onlyMitraKosong,
         page: p,
         pageSize: 50,
       });
@@ -1112,12 +1092,8 @@ const MahasiswaTab = ({ token, showToast }) => {
       p++;
     } while (p <= total);
 
-    let rows = collected;
-    if (statusFilter !== 'semua') rows = rows.filter(m => m.statusLaporan === statusFilter);
-    if (onlyAtRisk) rows = rows.filter(m => m.isAtRisk);
-    if (onlyMitraKosong) rows = rows.filter(m => !m.mitra);
-    rows.sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id'));
-    return rows;
+    collected.sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id'));
+    return collected;
   };
 
   const handleExportExcel = async () => {
@@ -1255,11 +1231,6 @@ const MahasiswaTab = ({ token, showToast }) => {
         {isExporting && exportProgress && (
           <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
             <Loader2 className="w-3 h-3 animate-spin" /> {exportProgress}
-          </p>
-        )}
-        {hasPageOnlyFilterActive && (
-          <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium leading-relaxed">
-            Filter "Status Laporan" / "Perlu Perhatian" / "Mitra Belum Diisi" hanya menyaring di antara {mahasiswaList.length} mahasiswa pada halaman ini -- pindah halaman untuk melihat yang lain sesuai filter tsb. Export tetap mencakup SEMUA halaman.
           </p>
         )}
       </div>

@@ -483,19 +483,40 @@ async function handleGetSuperAdminData(db, key, body) {
     const pageSize = Math.min(ADMIN_LIST_MAX_PAGE_SIZE, Math.max(1, parseInt(body.pageSize, 10) || 20));
     const offset = (page - 1) * pageSize;
 
-    const [fakRows, prodiRows, mhsRes] = await Promise.all([
+    const statusFilter = body.statusFilter && body.statusFilter !== "semua" ? String(body.statusFilter) : "";
+    const onlyAtRisk = body.onlyAtRisk === true || body.onlyAtRisk === "true";
+    const onlyMitraKosong = body.onlyMitraKosong === true || body.onlyMitraKosong === "true";
+    const hasPostFilter = Boolean(statusFilter || onlyAtRisk || onlyMitraKosong);
+
+    const [fakRows, prodiRows] = await Promise.all([
       readRows(db, "Fakultas", (q) => q, "NamaFakultas"),
       readRows(db, "Prodi", (q) => q, "NamaProdi,NamaFakultas"),
-      applyMahasiswaFilters(db.from("Mahasiswa").select("*", { count: "exact" }), body)
-        .order("NIM", { ascending: true })
-        .range(offset, offset + pageSize - 1),
     ]);
-    if (mhsRes.error) throw new Error("Gagal memuat mahasiswa.", { cause: mhsRes.error });
 
-    const rows = mhsRes.data || [];
-    const totalCount = mhsRes.count ?? rows.length;
+    let pagedMahasiswa = [];
+    let totalCount = 0;
+
+    if (hasPostFilter) {
+      const allMatchingRows = await readRows(db, "Mahasiswa", (q) => applyMahasiswaFilters(q, body));
+      const fullSummary = allMatchingRows.length > 0 ? await fetchSummaryInputsForMahasiswa(db, allMatchingRows) : { mahasiswa: [] };
+      let filtered = fullSummary.mahasiswa;
+      if (statusFilter) filtered = filtered.filter((m) => m.statusLaporan === statusFilter);
+      if (onlyAtRisk) filtered = filtered.filter((m) => m.isAtRisk);
+      if (onlyMitraKosong) filtered = filtered.filter((m) => !m.mitra);
+      totalCount = filtered.length;
+      pagedMahasiswa = filtered.slice(offset, offset + pageSize);
+    } else {
+      const mhsRes = await applyMahasiswaFilters(db.from("Mahasiswa").select("*", { count: "exact" }), body)
+        .order("NIM", { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (mhsRes.error) throw new Error("Gagal memuat mahasiswa.", { cause: mhsRes.error });
+      const rows = mhsRes.data || [];
+      totalCount = mhsRes.count ?? rows.length;
+      const summary = rows.length > 0 ? await fetchSummaryInputsForMahasiswa(db, rows) : { mahasiswa: [] };
+      pagedMahasiswa = summary.mahasiswa;
+    }
+
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-    const summary = rows.length > 0 ? await fetchSummaryInputsForMahasiswa(db, rows) : { mahasiswa: [] };
 
     return {
       admin: { nama: tokenInfo.nama },
@@ -505,7 +526,7 @@ async function handleGetSuperAdminData(db, key, body) {
       prodiOptions: prodiRows
         .map((r) => ({ nama: r.NamaProdi, fakultas: r.NamaFakultas }))
         .sort((a, b) => a.nama.localeCompare(b.nama, "id")),
-      mahasiswa: summary.mahasiswa,
+      mahasiswa: pagedMahasiswa,
       page,
       pageSize,
       totalMahasiswa: totalCount,

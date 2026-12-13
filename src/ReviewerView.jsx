@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Lock, ChevronLeft, ChevronRight, CheckCircle, AlertCircle, FileText, BookOpen,
-  Download, Send, Loader2, Search, MapPin, FileWarning, X, HelpCircle
+  Download, Send, Loader2, Search, MapPin, FileWarning, X, HelpCircle, Sun, Moon
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import * as XLSX from 'xlsx';
 
-import { api } from './api';
+import { api, theme } from './api';
 import { useDelayedLoading, TopPreloaderBar, ReviewerQueueSkeleton, DetailModalSkeleton } from './LoadingSkeletons';
+import { PhotoLightbox } from './PhotoLightbox';
 
 // =====================================================================
 // UTIL LOKAL
@@ -229,6 +230,17 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [onlyAtRisk, setOnlyAtRisk] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const [lightbox, setLightbox] = useState({ images: [], index: -1 });
+  const [themeMode, setThemeMode] = useState(() => theme.getInitial());
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (themeMode === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    theme.save(themeMode);
+  }, [themeMode]);
+
+  const toggleTheme = () => setThemeMode(prev => (prev === 'dark' ? 'light' : 'dark'));
 
   const hasToken = !!reviewerToken;
   const showQueueSkeleton = useDelayedLoading(isLoadingQueue, 1000);
@@ -544,9 +556,15 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     const mhsLaporans = [...(detailData.laporan || [])].sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
 
     return (
-      <div className="flex flex-col h-screen bg-slate-50 overflow-hidden w-full relative">
+      <div className="flex flex-col h-screen bg-slate-50 dark:bg-slate-950 overflow-hidden w-full relative">
+        <PhotoLightbox
+          images={lightbox.images}
+          index={lightbox.index}
+          onClose={() => setLightbox({ images: [], index: -1 })}
+          onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
+        />
         {/* Sticky Header Detail */}
-        <div className="bg-white/90 backdrop-blur-md px-4 sm:px-6 pt-6 sm:pt-8 pb-4 shadow-sm border-b border-slate-100 z-20 shrink-0 w-full">
+        <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 pt-6 sm:pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-800 z-20 shrink-0 w-full">
           <div className="max-w-7xl mx-auto flex items-center gap-4">
             <button onClick={() => setSelectedMhsId(null)} className="p-2 -ml-2 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors shrink-0">
               <ChevronLeft className="w-6 h-6 text-slate-700" />
@@ -656,9 +674,14 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                     {log.foto && log.foto.length > 0 && (
                       <div className="flex gap-2 mb-4 overflow-x-auto pb-2 custom-scrollbar">
                         {log.foto.map((img, i) => (
-                          <a key={i} href={getSafeImageUrl(img)} target="_blank" rel="noreferrer" className="shrink-0">
-                            <img src={getSafeImageUrl(img)} alt={`Doc ${i}`} className="h-16 w-16 sm:h-20 sm:w-20 object-cover rounded-xl border border-slate-200 hover:opacity-90 transition-opacity" />
-                          </a>
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setLightbox({ images: log.foto.map(getSafeImageUrl), index: i })}
+                            className="shrink-0 focus:outline-none"
+                          >
+                            <img loading="lazy" src={getSafeImageUrl(img)} alt={`Doc ${i}`} className="h-16 w-16 sm:h-20 sm:w-20 object-cover rounded-xl border border-slate-200 dark:border-slate-700 hover:opacity-90 transition-opacity" />
+                          </button>
                         ))}
                       </div>
                     )}
@@ -724,20 +747,36 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const totalSelectedCount = selectedLogs.length + selectedLaporans.length;
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50 relative overflow-hidden font-sans">
+    <div className="flex flex-col h-screen bg-slate-50 dark:bg-slate-950 relative overflow-hidden font-sans">
+      <PhotoLightbox
+        images={lightbox.images}
+        index={lightbox.index}
+        onClose={() => setLightbox({ images: [], index: -1 })}
+        onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
+      />
       
       {/* Header Banner - Responsive Max Width */}
-      <div className="bg-slate-900 text-white pt-4 pb-14 rounded-b-[2.5rem] shadow-xl relative shrink-0 w-full z-10">
+      <div className="bg-slate-900 dark:bg-slate-950 text-white pt-4 pb-14 rounded-b-[2.5rem] shadow-xl relative shrink-0 w-full z-10 border-b border-slate-800/50">
         <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
         
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-          <button
-            onClick={() => setShowHelpModal(true)}
-            title="Status Logbook & Laporan"
-            className="absolute top-0 right-4 sm:right-6 lg:right-8 z-20 p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors active:scale-95"
-          >
-            <HelpCircle className="w-5 h-5" />
-          </button>
+          <div className="absolute top-0 right-4 sm:right-6 lg:right-8 z-20 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={themeMode === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
+              className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors active:scale-95"
+            >
+              {themeMode === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={() => setShowHelpModal(true)}
+              title="Status Logbook & Laporan"
+              className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors active:scale-95"
+            >
+              <HelpCircle className="w-5 h-5" />
+            </button>
+          </div>
         
 
           <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-5">
@@ -776,16 +815,16 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
       {/* Tabs - Centered with max-w */}
       <div className="px-4 sm:px-6 lg:px-8 -mt-6 relative z-20 mb-3 shrink-0 w-full">
         <div className="max-w-7xl mx-auto">
-          <div className="bg-white rounded-2xl shadow-lg shadow-slate-900/5 p-1 flex gap-1 border border-slate-100 max-w-7xl">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-lg shadow-slate-900/5 p-1 flex gap-1 border border-slate-100 dark:border-slate-700 max-w-7xl">
             <button
               onClick={() => setActiveTab('antrean')}
-              className={`flex-1 py-3 text-xs sm:text-sm font-bold rounded-xl transition-all ${activeTab === 'antrean' ? 'bg-slate-900 text-white shadow-md' : 'text-slate-500 hover:bg-slate-50'}`}
+              className={`flex-1 py-3 text-xs sm:text-sm font-bold rounded-xl transition-all ${activeTab === 'antrean' ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
             >
               Antrean Review
             </button>
             <button
               onClick={() => setActiveTab('mahasiswa')}
-              className={`flex-1 py-3 text-xs sm:text-sm font-bold rounded-xl transition-all relative flex items-center justify-center gap-2 ${activeTab === 'mahasiswa' ? 'bg-slate-900 text-white shadow-md' : 'text-slate-500 hover:bg-slate-50'}`}
+              className={`flex-1 py-3 text-xs sm:text-sm font-bold rounded-xl transition-all relative flex items-center justify-center gap-2 ${activeTab === 'mahasiswa' ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-md' : 'text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
             >
               Mahasiswa
               {atRiskCount > 0 && (
@@ -925,9 +964,17 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                               {log.foto && log.foto.length > 0 && (
                                 <div className="flex gap-2 sm:gap-3 overflow-x-auto pb-2 custom-scrollbar">
                                   {log.foto.map((img, i) => (
-                                    <a key={i} href={getSafeImageUrl(img)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="shrink-0">
-                                      <img src={getSafeImageUrl(img)} alt={`Doc ${i}`} className="h-16 w-16 sm:h-24 sm:w-24 object-cover rounded-xl border border-slate-200 hover:opacity-90 transition-opacity" />
-                                    </a>
+                                    <button
+                                      key={i}
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setLightbox({ images: log.foto.map(getSafeImageUrl), index: i });
+                                      }}
+                                      className="shrink-0 focus:outline-none"
+                                    >
+                                      <img loading="lazy" src={getSafeImageUrl(img)} alt={`Doc ${i}`} className="h-16 w-16 sm:h-24 sm:w-24 object-cover rounded-xl border border-slate-200 dark:border-slate-700 hover:opacity-90 transition-opacity" />
+                                    </button>
                                   ))}
                                 </div>
                               )}
