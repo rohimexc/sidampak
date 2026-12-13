@@ -1315,18 +1315,53 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
     return 'Dokumen tersimpan (klik untuk ganti)';
   };
 
-  const validateStep1 = () => formData.nama && String(formData.wa || '').startsWith('628') && formData.email && isValidEmailFormat(formData.email) && formData.prodi && formData.fakultas && formData.lokasi;
-  const validateStep3 = () => 
-    (!formData.dplWa || String(formData.dplWa || '').startsWith('628')) && 
+  const normWa = (v) => {
+    const digits = String(v || '').replace(/\D/g, '');
+    return digits.length > 3 ? digits : '';
+  };
+  const normEmail = (v) => String(v || '').trim().toLowerCase();
+
+  const personalWa = normWa(formData.wa);
+  const mentorWaNorm = normWa(formData.mentorWa);
+  const dplWaNorm = normWa(formData.dplWa);
+  const personalEmail = normEmail(formData.email);
+  const mentorEmailNorm = normEmail(formData.mentorEmail);
+  const dplEmailNorm = normEmail(formData.dplEmail);
+
+  const studentWaSameAsMentor = Boolean(personalWa && mentorWaNorm && personalWa === mentorWaNorm);
+  const studentWaSameAsDpl = Boolean(personalWa && dplWaNorm && personalWa === dplWaNorm);
+  const studentEmailSameAsMentor = Boolean(personalEmail && mentorEmailNorm && personalEmail === mentorEmailNorm);
+  const studentEmailSameAsDpl = Boolean(personalEmail && dplEmailNorm && personalEmail === dplEmailNorm);
+
+  const hasStep1ContactConflict = studentWaSameAsMentor || studentWaSameAsDpl || studentEmailSameAsMentor || studentEmailSameAsDpl;
+  const hasStep3ContactConflict = hasStep1ContactConflict;
+
+  const validateStep1 = () =>
+    formData.nama &&
+    String(formData.wa || '').startsWith('628') &&
+    formData.email &&
+    isValidEmailFormat(formData.email) &&
+    formData.prodi &&
+    formData.fakultas &&
+    formData.lokasi &&
+    !hasStep1ContactConflict;
+
+  const validateStep3 = () =>
+    (!formData.dplWa || String(formData.dplWa || '').startsWith('628')) &&
     (!formData.dplNama || !!formData.dplNuptk) &&
     (!formData.mentorEmail || isValidEmailFormat(formData.mentorEmail)) &&
-    (!formData.dplEmail || isValidEmailFormat(formData.dplEmail));
+    (!formData.dplEmail || isValidEmailFormat(formData.dplEmail)) &&
+    !hasStep3ContactConflict;
 
   // --- Simpan per Bagian -- LANGSUNG ke Supabase (Bagian 1, 2, 3), lihat
   // api.saveProfilStep1/2/3 & supabase_profil_rpc.sql. Setiap bagian
   // punya tombol & status loading sendiri-sendiri, tidak perlu menunggu
   // sampai Bagian 4 untuk tersimpan.
   const handleSaveStep1 = async () => {
+    if (hasStep1ContactConflict) {
+      showToast('Nomor WhatsApp dan Email pribadi tidak boleh sama dengan Mentor atau DPL.', 'error');
+      return;
+    }
     if (!validateStep1()) {
       showToast('Lengkapi data wajib (Nama, WA, Email, Prodi, & Lokasi)', 'error');
       return;
@@ -1386,6 +1421,10 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   };
 
   const handleSaveStep3 = async () => {
+    if (hasStep3ContactConflict) {
+      showToast('Nomor WhatsApp dan Email Mentor/DPL tidak boleh sama dengan Informasi Pribadi Anda.', 'error');
+      return;
+    }
     if (!validateStep3()) {
       showToast('Cek kembali format WA dan NUPTK DPL', 'error');
       return;
@@ -1482,8 +1521,38 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
               <Input label="NIM (Tidak Bisa Diubah)" value={formData.nim} disabled title="NIM ditetapkan saat login" />
               <Input label="Nama Lengkap Sesuai Data SIGA-8" value={formData.nama} onChange={e => handleChange('nama', e.target.value)} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input label="No WhatsApp" type="tel" inputMode="numeric" placeholder="628..." value={formData.wa} onChange={e => handleWaChange('wa', e.target.value)} error={!String(formData.wa || '').startsWith('628') ? "Wajib 628" : ""} />
-                <Input label="Email Aktif" type="email" value={formData.email} onChange={e => handleChange('email', e.target.value)} error={formData.email && !isValidEmailFormat(formData.email) ? "Format email tidak valid" : ""} />
+                <Input
+                  label="No WhatsApp"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="628..."
+                  value={formData.wa}
+                  onChange={e => handleWaChange('wa', e.target.value)}
+                  error={
+                    !String(formData.wa || '').startsWith('628')
+                      ? 'Wajib 628'
+                      : studentWaSameAsMentor
+                        ? 'Nomor WhatsApp tidak boleh sama dengan WhatsApp Mentor'
+                        : studentWaSameAsDpl
+                          ? 'Nomor WhatsApp tidak boleh sama dengan WhatsApp DPL'
+                          : ''
+                  }
+                />
+                <Input
+                  label="Email Aktif"
+                  type="email"
+                  value={formData.email}
+                  onChange={e => handleChange('email', e.target.value)}
+                  error={
+                    formData.email && !isValidEmailFormat(formData.email)
+                      ? 'Format email tidak valid'
+                      : studentEmailSameAsMentor
+                        ? 'Email tidak boleh sama dengan Email Mentor'
+                        : studentEmailSameAsDpl
+                          ? 'Email tidak boleh sama dengan Email DPL'
+                          : ''
+                  }
+                />
               </div>
             </div>
 
@@ -1656,8 +1725,28 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
               </h2>
               <Input label="Nama Lengkap" placeholder="Bpk. Budi Santoso" value={formData.mentorNama} onChange={e => handleChange('mentorNama', e.target.value)} />
               <Input label="Jabatan di Mitra" value={formData.mentorJabatan} onChange={e => handleChange('mentorJabatan', e.target.value)} />
-              <Input label="WhatsApp (Awali 628)" type="tel" inputMode="numeric" placeholder="628..." value={formData.mentorWa} onChange={e => handleWaChange('mentorWa', e.target.value)} />
-              <Input label="Email Aktif" type="email" value={formData.mentorEmail} onChange={e => handleChange('mentorEmail', e.target.value)} error={formData.mentorEmail && !isValidEmailFormat(formData.mentorEmail) ? "Format email tidak valid" : ""} />
+              <Input
+                label="WhatsApp (Awali 628)"
+                type="tel"
+                inputMode="numeric"
+                placeholder="628..."
+                value={formData.mentorWa}
+                onChange={e => handleWaChange('mentorWa', e.target.value)}
+                error={studentWaSameAsMentor ? 'Nomor WhatsApp Mentor tidak boleh sama dengan WhatsApp pribadi Anda' : ''}
+              />
+              <Input
+                label="Email Aktif"
+                type="email"
+                value={formData.mentorEmail}
+                onChange={e => handleChange('mentorEmail', e.target.value)}
+                error={
+                  formData.mentorEmail && !isValidEmailFormat(formData.mentorEmail)
+                    ? 'Format email tidak valid'
+                    : studentEmailSameAsMentor
+                      ? 'Email Mentor tidak boleh sama dengan Email pribadi Anda'
+                      : ''
+                }
+              />
             </div>
 
             <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
@@ -1716,8 +1805,28 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                 disabled
                 error={formData.dplNama && !formData.dplNuptk ? "Dosen tidak ditemukan di data, hubungi admin" : ""}
               />
-              <Input label="WhatsApp (Awali 628)" type="tel" inputMode="numeric" placeholder="628..." value={formData.dplWa} onChange={e => handleWaChange('dplWa', e.target.value)} />
-              <Input label="Email Kampus" type="email" value={formData.dplEmail} onChange={e => handleChange('dplEmail', e.target.value)} error={formData.dplEmail && !isValidEmailFormat(formData.dplEmail) ? "Format email tidak valid" : ""} />
+              <Input
+                label="WhatsApp (Awali 628)"
+                type="tel"
+                inputMode="numeric"
+                placeholder="628..."
+                value={formData.dplWa}
+                onChange={e => handleWaChange('dplWa', e.target.value)}
+                error={studentWaSameAsDpl ? 'Nomor WhatsApp DPL tidak boleh sama dengan WhatsApp pribadi Anda' : ''}
+              />
+              <Input
+                label="Email Kampus"
+                type="email"
+                value={formData.dplEmail}
+                onChange={e => handleChange('dplEmail', e.target.value)}
+                error={
+                  formData.dplEmail && !isValidEmailFormat(formData.dplEmail)
+                    ? 'Format email tidak valid'
+                    : studentEmailSameAsDpl
+                      ? 'Email DPL tidak boleh sama dengan Email pribadi Anda'
+                      : ''
+                }
+              />
             </div>
           </div>
         )}
