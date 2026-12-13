@@ -333,11 +333,12 @@ export const api = {
       skipIfFresh: true,
     }),
   saveLogbook: async (payload) => {
-    // Server (handleSaveLogbook_) sekarang langsung mengembalikan SELURUH
-    // DAFTAR logbook terbaru (termasuk link foto final dari Drive,
-    // bentuk sama dengan getLogbooks) -- tidak perlu getLogbooks lagi
-    // sesudahnya. Menghapus satu round-trip GAS penuh per simpan logbook.
-    const freshLogbooks = await writeLogbookOrLaporan('saveLogbook', payload);
+    // Kompresi foto baru (data:image) sebelum dikirim ke GAS/Drive agar
+    // upload di jaringan seluler jauh lebih cepat dan tidak timeout.
+    const compressedFoto = Array.isArray(payload?.foto) && payload.foto.length > 0
+      ? await compressFotoArray(payload.foto, UPLOAD_IMAGE_MAX_DIMENSION, UPLOAD_IMAGE_QUALITY)
+      : payload?.foto;
+    const freshLogbooks = await writeLogbookOrLaporan('saveLogbook', { ...payload, foto: compressedFoto });
     cacheSet(`logbooks_${payload.nim}`, freshLogbooks);
     return freshLogbooks;
   },
@@ -488,12 +489,12 @@ export const api = {
   // oleh form profil mahasiswa) langsung ter-refresh. TIDAK ada fungsi
   // hapus -- disengaja, tidak dibutuhkan.
   adminFakultasAddDosen: async (token, { nama, nuptk, wa, email }) => {
-    const result = await apiPost('adminFakultasAddDosen', { token, nama, nuptk, wa, email });
+    const result = await adminRequest('adminFakultasAddDosen', { token, nama, nuptk, wa, email });
     cacheClearPrefix('dosenList');
     return result;
   },
   adminFakultasUpdateDosenReferensi: async (token, { id, nama, nuptk, wa, email }) => {
-    const result = await apiPost('adminFakultasUpdateDosenReferensi', { token, id, nama, nuptk, wa, email });
+    const result = await adminRequest('adminFakultasUpdateDosenReferensi', { token, id, nama, nuptk, wa, email });
     cacheClearPrefix('dosenList');
     return result;
   },
@@ -537,7 +538,8 @@ export const api = {
     swr(`adminFakultas_${token}_${tahunAjaranId || 'all'}`, () =>
       adminRequest('getAdminFakultasData', { token, tahunAjaranId: tahunAjaranId || '' }), {
       onCacheHit: opts.onCacheHit,
-      maxAgeMs: 5 * 60 * 1000,
+      maxAgeMs: 2 * 60 * 1000,
+      skipIfFresh: true,
     }),
 
   // Dipakai BERSAMA oleh AdminFakultasView.jsx (Koprodi/Admin Fakultas)
@@ -550,7 +552,7 @@ export const api = {
   // Membersihkan cache adminFakultas_ supaya header "Halo, {nama}"
   // langsung ter-refresh saat data di-load ulang.
   adminSelfUpdateProfile: async (token, { nama, wa }) => {
-    const result = await apiPost('adminSelfUpdateProfile', { token, nama, wa });
+    const result = await adminRequest('adminSelfUpdateProfile', { token, nama, wa });
     cacheClearPrefix(`adminFakultas_${token}`);
     return result;
   },
@@ -563,7 +565,7 @@ export const api = {
       maxAgeMs: 5 * 60 * 1000,
     }),
   adminFakultasUpdateKoprodi: async (token, { id, nama, wa }) => {
-    const result = await apiPost('adminFakultasUpdateKoprodi', { token, id, nama, wa });
+    const result = await adminRequest('adminFakultasUpdateKoprodi', { token, id, nama, wa });
     cacheClearPrefix('adminFakultasKoprodiList_');
     return result;
   },
@@ -642,19 +644,19 @@ export const api = {
   // dropdown Fakultas/Prodi dan daftar mahasiswa (yang menampilkan nama
   // fakultas/prodi) sama-sama harus segar setelah master data diubah.
   superAdminAddFakultas: async (token, namaFakultas) => {
-    const result = await apiPost('superAdminAddFakultas', { token, namaFakultas });
+    const result = await adminRequest('superAdminAddFakultas', { token, namaFakultas });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
   },
   superAdminUpdateFakultas: async (token, id, namaFakultas) => {
-    const result = await apiPost('superAdminUpdateFakultas', { token, id, namaFakultas });
+    const result = await adminRequest('superAdminUpdateFakultas', { token, id, namaFakultas });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
   },
   superAdminDeleteFakultas: async (token, id) => {
-    const result = await apiPost('superAdminDeleteFakultas', { token, id });
+    const result = await adminRequest('superAdminDeleteFakultas', { token, id });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
@@ -662,19 +664,19 @@ export const api = {
 
   // --- Master Data: Prodi ---
   superAdminAddProdi: async (token, namaProdi, namaFakultas) => {
-    const result = await apiPost('superAdminAddProdi', { token, namaProdi, namaFakultas });
+    const result = await adminRequest('superAdminAddProdi', { token, namaProdi, namaFakultas });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
   },
   superAdminUpdateProdi: async (token, id, namaProdi, namaFakultas) => {
-    const result = await apiPost('superAdminUpdateProdi', { token, id, namaProdi, namaFakultas });
+    const result = await adminRequest('superAdminUpdateProdi', { token, id, namaProdi, namaFakultas });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
   },
   superAdminDeleteProdi: async (token, id) => {
-    const result = await apiPost('superAdminDeleteProdi', { token, id });
+    const result = await adminRequest('superAdminDeleteProdi', { token, id });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
@@ -682,19 +684,19 @@ export const api = {
 
   // --- Master Data: Tahun Ajaran ---
   superAdminAddTahunAjaran: async (token, namaTahunAjaran) => {
-    const result = await apiPost('superAdminAddTahunAjaran', { token, namaTahunAjaran });
+    const result = await adminRequest('superAdminAddTahunAjaran', { token, namaTahunAjaran });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
   },
   superAdminSetTahunAjaranAktif: async (token, id) => {
-    const result = await apiPost('superAdminSetTahunAjaranAktif', { token, id });
+    const result = await adminRequest('superAdminSetTahunAjaranAktif', { token, id });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
   },
   superAdminDeleteTahunAjaran: async (token, id) => {
-    const result = await apiPost('superAdminDeleteTahunAjaran', { token, id });
+    const result = await adminRequest('superAdminDeleteTahunAjaran', { token, id });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
     return result;
@@ -714,7 +716,7 @@ export const api = {
     return result;
   },
   superAdminRevokeAdminAkses: async (token, id) => {
-    const result = await apiPost('superAdminRevokeAdminAkses', { token, id });
+    const result = await adminRequest('superAdminRevokeAdminAkses', { token, id });
     cacheClearPrefix('superAdminAkses_');
     return result;
   },
@@ -728,7 +730,7 @@ export const api = {
   // Mengisi/mengganti nomor WA satu baris AdminAkses (dipakai saat
   // "Kirim WA" diklik tapi nomornya belum pernah diisi).
   superAdminUpdateAdminAksesWa: async (token, id, wa) => {
-    const result = await apiPost('superAdminUpdateAdminAksesWa', { token, id, wa });
+    const result = await adminRequest('superAdminUpdateAdminAksesWa', { token, id, wa });
     cacheClearPrefix('superAdminAkses_');
     return result;
   },
@@ -738,7 +740,7 @@ export const api = {
   // Membersihkan cache getSuperAdminData -- listing mahasiswa menampilkan
   // nama/WA/prodi/fakultas/nama mentor/nama DPL yang baru saja diedit.
   superAdminUpdateMahasiswa: async (token, { nim, nama, wa, email, prodi, fakultas }) => {
-    const result = await apiPost('superAdminUpdateMahasiswa', { token, nim, nama, wa, email, prodi, fakultas });
+    const result = await adminRequest('superAdminUpdateMahasiswa', { token, nim, nama, wa, email, prodi, fakultas });
     cacheClearPrefix('superAdminData_');
     cacheClearPrefix('superAdminRingkasan_');
     return result;
@@ -758,12 +760,12 @@ export const api = {
   superAdminSetMahasiswaPassword: (token, nim, newPassword) =>
     apiPost('superAdminSetMahasiswaPassword', { token, nim, newPassword }),
   superAdminUpdateMentor: async (token, { email, nama, jabatan, wa, namaMitra }) => {
-    const result = await apiPost('superAdminUpdateMentor', { token, email, nama, jabatan, wa, namaMitra });
+    const result = await adminRequest('superAdminUpdateMentor', { token, email, nama, jabatan, wa, namaMitra });
     cacheClearPrefix('superAdminData_');
     return result;
   },
   superAdminUpdateDosen: async (token, { nuptk, nama, jabatan, wa, email }) => {
-    const result = await apiPost('superAdminUpdateDosen', { token, nuptk, nama, jabatan, wa, email });
+    const result = await adminRequest('superAdminUpdateDosen', { token, nuptk, nama, jabatan, wa, email });
     cacheClearPrefix('superAdminData_');
     cacheClearPrefix('superAdminDplList_');
     cacheClearPrefix('superAdminRingkasan_');
@@ -845,7 +847,7 @@ export const api = {
   // cache list logbook/laporan DAN getSuperAdminData (listing mahasiswa
   // menampilkan jumlah logbook per status & progres yang ikut berubah).
   superAdminBulkUpdateStatus: async (token, { type, ids, status, catatan }) => {
-    const result = await apiPost('superAdminBulkUpdateStatus', { token, type, ids, status, catatan });
+    const result = await adminRequest('superAdminBulkUpdateStatus', { token, type, ids, status, catatan });
     cacheClearPrefix('superAdminLogbook_');
     cacheClearPrefix('superAdminLaporan_');
     cacheClearPrefix('superAdminData_');
@@ -880,8 +882,10 @@ export const api = {
 // ---------------------------------------------------------------------
 const DRAFT_IMAGE_MAX_DIMENSION = 1280;
 const DRAFT_IMAGE_QUALITY = 0.7;
+const UPLOAD_IMAGE_MAX_DIMENSION = 1600;
+const UPLOAD_IMAGE_QUALITY = 0.8;
 
-function compressImageDataUrl(dataUrl) {
+function compressImageDataUrl(dataUrl, maxDim = DRAFT_IMAGE_MAX_DIMENSION, quality = DRAFT_IMAGE_QUALITY) {
   return new Promise((resolve) => {
     // Bukan gambar (mis. sudah link Drive, atau format tak terduga) -> lewati apa adanya.
     if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) {
@@ -892,13 +896,13 @@ function compressImageDataUrl(dataUrl) {
       const img = new Image();
       img.onload = () => {
         let { width, height } = img;
-        if (width > DRAFT_IMAGE_MAX_DIMENSION || height > DRAFT_IMAGE_MAX_DIMENSION) {
+        if (width > maxDim || height > maxDim) {
           if (width > height) {
-            height = Math.round((height * DRAFT_IMAGE_MAX_DIMENSION) / width);
-            width = DRAFT_IMAGE_MAX_DIMENSION;
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
           } else {
-            width = Math.round((width * DRAFT_IMAGE_MAX_DIMENSION) / height);
-            height = DRAFT_IMAGE_MAX_DIMENSION;
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
           }
         }
         const canvas = document.createElement('canvas');
@@ -907,7 +911,7 @@ function compressImageDataUrl(dataUrl) {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
         try {
-          resolve(canvas.toDataURL('image/jpeg', DRAFT_IMAGE_QUALITY));
+          resolve(canvas.toDataURL('image/jpeg', quality));
         } catch (e) {
           resolve(dataUrl); // gagal encode -> fallback ke aslinya
         }
@@ -920,9 +924,9 @@ function compressImageDataUrl(dataUrl) {
   });
 }
 
-async function compressFotoArray(fotoArray) {
+async function compressFotoArray(fotoArray, maxDim = DRAFT_IMAGE_MAX_DIMENSION, quality = DRAFT_IMAGE_QUALITY) {
   if (!Array.isArray(fotoArray) || fotoArray.length === 0) return fotoArray || [];
-  return Promise.all(fotoArray.map(compressImageDataUrl));
+  return Promise.all(fotoArray.map(item => compressImageDataUrl(item, maxDim, quality)));
 }
 
 const DRAFT_PREFIX = 'sidampak_drafts_';

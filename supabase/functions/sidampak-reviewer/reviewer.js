@@ -38,7 +38,7 @@ function result(response) {
 async function readRows(db, table, filter, selectFields = fields[table]) {
   const order = table === "Mahasiswa" ? "NIM" : "ID";
   const rows = [];
-  const size = 100; // Cocok dengan batas respons PostgREST standar.
+  const size = 1000;
   for (let offset = 0; ; offset += size) {
     const page = result(await filter(db.from(table).select(selectFields))
       .order(order).range(offset, offset + size - 1));

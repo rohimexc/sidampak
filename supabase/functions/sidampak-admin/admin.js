@@ -39,8 +39,8 @@ async function readByNims(db, table, nims, selectFields = "*") {
   if (!nims || nims.length === 0) return [];
   const unique = [...new Set(nims.filter(Boolean))];
   const rows = [];
-  for (let i = 0; i < unique.length; i += 100) {
-    const batch = unique.slice(i, i + 100);
+  for (let i = 0; i < unique.length; i += 40) {
+    const batch = unique.slice(i, i + 40);
     rows.push(...await readRows(db, table, (q) => q.in("NIM", batch), selectFields));
   }
   return rows;
@@ -159,18 +159,17 @@ async function getActiveTahunAjaranId(db) {
 
 async function fetchSummaryInputsForMahasiswa(db, mahasiswaRows) {
   const nims = mahasiswaRows.map((m) => m.NIM);
-  const [mpRows, mkRows, logbookRows, laporanRows, pembimbingRows, dokumenRows, programRows, mentorRows, dosenRows] =
-    await Promise.all([
-      readByNims(db, "MahasiswaProgram", nims, "ID,NIM,ProgramID,Mitra,Lokasi,TanggalMulaiTugas,TanggalSelesaiTugas"),
-      readByNims(db, "MkRekognisi", nims, "ID,NIM,ProgramID,KodeMK,NamaMatakuliah,SKS"),
-      readByNims(db, "Logbook", nims, "ID,NIM,Tanggal,Status,PemetaanMatkul"),
-      readByNims(db, "Laporan", nims, "ID,NIM,FileLink,Status"),
-      readByNims(db, "Pembimbing", nims, "ID,NIM,MentorEmail,DosenNUPTK"),
-      readByNims(db, "DokumenPendukung", nims, "ID,NIM,TahunAjaranID,LinkSuratTugas,LinkSkDpl,LinkKerjasama,LinkRps,LinkKrs"),
-      readRows(db, "Program", (q) => q, "ID,JenisProgram,NamaProgram"),
-      readRows(db, "Mentor", (q) => q, "Email,Nama,WhatsApp"),
-      readRows(db, "Dosen", (q) => q, "NUPTK,Nama,WhatsApp,Email"),
-    ]);
+  const [programRows, mentorRows, dosenRows] = await Promise.all([
+    readRows(db, "Program", (q) => q, "ID,JenisProgram,NamaProgram"),
+    readRows(db, "Mentor", (q) => q, "Email,Nama,WhatsApp"),
+    readRows(db, "Dosen", (q) => q, "NUPTK,Nama,WhatsApp,Email"),
+  ]);
+  const mpRows = await readByNims(db, "MahasiswaProgram", nims, "ID,NIM,ProgramID,Mitra,Lokasi,TanggalMulaiTugas,TanggalSelesaiTugas");
+  const mkRows = await readByNims(db, "MkRekognisi", nims, "ID,NIM,ProgramID,KodeMK,NamaMatakuliah,SKS");
+  const logbookRows = await readByNims(db, "Logbook", nims, "ID,NIM,Tanggal,Status,PemetaanMatkul");
+  const laporanRows = await readByNims(db, "Laporan", nims, "ID,NIM,FileLink,Status");
+  const pembimbingRows = await readByNims(db, "Pembimbing", nims, "ID,NIM,MentorEmail,DosenNUPTK");
+  const dokumenRows = await readByNims(db, "DokumenPendukung", nims, "ID,NIM,TahunAjaranID,LinkSuratTugas,LinkSkDpl,LinkKerjasama,LinkRps,LinkKrs");
   return buildMahasiswaSummaryList(mahasiswaRows, {
     mpRows,
     mkRows,
@@ -618,6 +617,275 @@ async function handleSuperAdminGetAdminAkses(db, key, body) {
   }));
 }
 
+function generateId(prefix) {
+  const ts = Date.now().toString(36).toUpperCase();
+  const rnd = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `${prefix ? prefix + "-" : ""}${ts}${rnd}`;
+}
+
+const ALLOWED_STATUS = [
+  "Draf",
+  "Menunggu Persetujuan Mentor",
+  "Menunggu Persetujuan DPL",
+  "Revisi Mentor",
+  "Revisi DPL",
+  "Disetujui",
+];
+
+async function handleAdminSelfUpdateProfile(db, key, body) {
+  const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
+  const nama = body.nama ? String(body.nama).trim() : "";
+  if (!nama) throw new AdminError("Nama wajib diisi.", "VALIDATION");
+  const patch = { Nama: nama };
+  if (body.wa !== undefined) patch.WhatsApp = String(body.wa).trim();
+  const updated = result(
+    await db.from("AdminAkses").update(patch).eq("ID", tokenInfo.id).select("ID,Nama,WhatsApp").maybeSingle(),
+  );
+  if (!updated) throw new AdminError("Akun tidak ditemukan.", "NOT_FOUND");
+  return { id: updated.ID, nama: updated.Nama, wa: updated.WhatsApp };
+}
+
+async function handleAdminFakultasUpdateKoprodi(db, key, body) {
+  const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
+  if (tokenInfo.role !== "admin_fakultas") {
+    throw new AdminError("Hanya Admin Fakultas yang bisa mengedit data Koprodi.", "FORBIDDEN");
+  }
+  if (!body.id) throw new AdminError("ID Koprodi wajib diisi.", "VALIDATION");
+  const found = result(await db.from("AdminAkses").select("ID,Role,Scope").eq("ID", body.id).maybeSingle());
+  if (!found) throw new AdminError("Akun Koprodi tidak ditemukan.", "NOT_FOUND");
+  if (found.Role !== "koprodi") throw new AdminError("Akun ini bukan akun Koprodi.", "FORBIDDEN");
+
+  const prodiMatch = result(
+    await db.from("Prodi").select("ID").eq("NamaProdi", found.Scope).eq("NamaFakultas", tokenInfo.scope).limit(1),
+  );
+  if (!prodiMatch || prodiMatch.length === 0) {
+    throw new AdminError("Koprodi ini bukan bagian dari fakultas Anda.", "FORBIDDEN");
+  }
+  const nama = body.nama ? String(body.nama).trim() : "";
+  if (!nama) throw new AdminError("Nama wajib diisi.", "VALIDATION");
+  const patch = { Nama: nama };
+  if (body.wa !== undefined) patch.WhatsApp = String(body.wa).trim();
+  const updated = result(
+    await db.from("AdminAkses").update(patch).eq("ID", body.id).select("ID,Nama,WhatsApp,Scope").single(),
+  );
+  return { id: updated.ID, nama: updated.Nama, wa: updated.WhatsApp, prodi: updated.Scope };
+}
+
+async function handleAdminFakultasAddDosen(db, key, body) {
+  const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
+  if (tokenInfo.role !== "admin_fakultas") {
+    throw new AdminError("Hanya Admin Fakultas yang bisa menambah data dosen.", "FORBIDDEN");
+  }
+  const nama = body.nama ? String(body.nama).trim() : "";
+  const nuptk = body.nuptk ? String(body.nuptk).trim() : "";
+  if (!nama || !nuptk) throw new AdminError("Nama dan NUPTK wajib diisi.", "VALIDATION");
+  const existing = result(await db.from("datadosen").select("id").eq("nuptk", nuptk).limit(1));
+  if (existing && existing.length > 0) {
+    throw new AdminError("NUPTK ini sudah terdaftar di data dosen.", "ALREADY_EXISTS");
+  }
+  result(await db.from("datadosen").insert({
+    nuptk,
+    nama_dosen: nama,
+    wa: body.wa ? String(body.wa).trim() : "",
+    email: body.email ? String(body.email).trim() : "",
+  }));
+  return null;
+}
+
+async function handleAdminFakultasUpdateDosenReferensi(db, key, body) {
+  const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
+  if (tokenInfo.role !== "admin_fakultas") {
+    throw new AdminError("Hanya Admin Fakultas yang bisa mengedit data dosen.", "FORBIDDEN");
+  }
+  if (!body.id) throw new AdminError("ID wajib diisi.", "VALIDATION");
+  const found = result(await db.from("datadosen").select("id,nuptk,wa,email").eq("id", body.id).maybeSingle());
+  if (!found) throw new AdminError("Data dosen tidak ditemukan.", "NOT_FOUND");
+  const nama = body.nama ? String(body.nama).trim() : "";
+  const nuptk = body.nuptk ? String(body.nuptk).trim() : "";
+  if (!nama || !nuptk) throw new AdminError("Nama dan NUPTK wajib diisi.", "VALIDATION");
+  if (nuptk !== found.nuptk) {
+    const clash = result(await db.from("datadosen").select("id").eq("nuptk", nuptk).limit(1));
+    if (clash && clash.length > 0) {
+      throw new AdminError("NUPTK ini sudah dipakai data dosen lain.", "ALREADY_EXISTS");
+    }
+  }
+  result(await db.from("datadosen").update({
+    nama_dosen: nama,
+    nuptk,
+    wa: body.wa !== undefined ? String(body.wa).trim() : found.wa,
+    email: body.email !== undefined ? String(body.email).trim() : found.email,
+  }).eq("id", body.id));
+  return null;
+}
+
+async function handleSuperAdminBulkUpdateStatus(db, key, body) {
+  await verifySuperAdminToken(db, key, body.token);
+  const ids = Array.isArray(body.ids) ? body.ids.filter(Boolean) : [];
+  if (ids.length === 0) throw new AdminError("Tidak ada item yang dipilih.", "VALIDATION");
+  if (!ALLOWED_STATUS.includes(body.status)) {
+    throw new AdminError("Status tidak dikenali.", "VALIDATION");
+  }
+  const isRevisi = String(body.status).startsWith("Revisi");
+  if (isRevisi && (!body.catatan || !String(body.catatan).trim())) {
+    throw new AdminError(`Catatan revisi wajib diisi untuk status "${body.status}".`, "VALIDATION");
+  }
+  const table = body.type === "laporan" ? "Laporan" : "Logbook";
+  const patch = {
+    Status: body.status,
+    CatatanRevisi: isRevisi ? String(body.catatan).trim() : "",
+    DiperbaruiPada: new Date().toISOString(),
+  };
+
+  const updatedIds = new Set();
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100);
+    const saved = result(await db.from(table).update(patch).in("ID", batch).select("ID"));
+    (saved || []).forEach((r) => updatedIds.add(String(r.ID)));
+  }
+  const failedIds = ids.filter((id) => !updatedIds.has(String(id)));
+  return { successCount: updatedIds.size, total: ids.length, failedIds };
+}
+
+async function handleMasterCrud(db, key, body, action) {
+  await verifySuperAdminToken(db, key, body.token);
+  const now = new Date().toISOString();
+
+  if (action === "superAdminAddFakultas") {
+    const nama = body.namaFakultas ? String(body.namaFakultas).trim() : "";
+    if (!nama) throw new AdminError("Nama fakultas wajib diisi.", "VALIDATION");
+    const existing = result(await db.from("Fakultas").select("ID").eq("NamaFakultas", nama).limit(1));
+    if (existing && existing.length > 0) throw new AdminError("Fakultas dengan nama ini sudah ada.", "ALREADY_EXISTS");
+    result(await db.from("Fakultas").insert({ ID: generateId("FAK"), NamaFakultas: nama, DibuatPada: now }));
+    return await readRows(db, "Fakultas");
+  }
+  if (action === "superAdminUpdateFakultas") {
+    const nama = body.namaFakultas ? String(body.namaFakultas).trim() : "";
+    if (!body.id || !nama) throw new AdminError("ID dan nama fakultas wajib diisi.", "VALIDATION");
+    const updated = result(await db.from("Fakultas").update({ NamaFakultas: nama, DiperbaruiPada: now }).eq("ID", body.id).select("ID"));
+    if (!updated || updated.length === 0) throw new AdminError("Fakultas tidak ditemukan.", "NOT_FOUND");
+    return await readRows(db, "Fakultas");
+  }
+  if (action === "superAdminDeleteFakultas") {
+    if (!body.id) throw new AdminError("ID wajib diisi.", "VALIDATION");
+    const found = result(await db.from("Fakultas").select("ID,NamaFakultas").eq("ID", body.id).maybeSingle());
+    if (!found) throw new AdminError("Fakultas tidak ditemukan.", "NOT_FOUND");
+    const used = result(await db.from("Mahasiswa").select("NIM", { count: "exact", head: true }).eq("Fakultas", found.NamaFakultas));
+    if (used === null) {
+      const check = await db.from("Mahasiswa").select("NIM", { count: "exact", head: true }).eq("Fakultas", found.NamaFakultas);
+      if ((check.count || 0) > 0) {
+        throw new AdminError(`Masih ada ${check.count} mahasiswa terdaftar di fakultas ini.`, "FORBIDDEN");
+      }
+    }
+    result(await db.from("Fakultas").delete().eq("ID", body.id));
+    return await readRows(db, "Fakultas");
+  }
+  if (action === "superAdminAddProdi") {
+    const nama = body.namaProdi ? String(body.namaProdi).trim() : "";
+    const fakultas = body.namaFakultas ? String(body.namaFakultas).trim() : "";
+    if (!nama || !fakultas) throw new AdminError("Nama prodi dan fakultas induk wajib diisi.", "VALIDATION");
+    result(await db.from("Prodi").insert({ ID: generateId("PRO"), NamaProdi: nama, NamaFakultas: fakultas, DibuatPada: now }));
+    return await readRows(db, "Prodi");
+  }
+  if (action === "superAdminUpdateProdi") {
+    const nama = body.namaProdi ? String(body.namaProdi).trim() : "";
+    const fakultas = body.namaFakultas ? String(body.namaFakultas).trim() : "";
+    if (!body.id || !nama || !fakultas) throw new AdminError("ID, nama prodi, dan fakultas wajib diisi.", "VALIDATION");
+    const updated = result(await db.from("Prodi").update({ NamaProdi: nama, NamaFakultas: fakultas, DiperbaruiPada: now }).eq("ID", body.id).select("ID"));
+    if (!updated || updated.length === 0) throw new AdminError("Program studi tidak ditemukan.", "NOT_FOUND");
+    return await readRows(db, "Prodi");
+  }
+  if (action === "superAdminDeleteProdi") {
+    if (!body.id) throw new AdminError("ID wajib diisi.", "VALIDATION");
+    const found = result(await db.from("Prodi").select("ID,NamaProdi").eq("ID", body.id).maybeSingle());
+    if (!found) throw new AdminError("Program studi tidak ditemukan.", "NOT_FOUND");
+    const check = await db.from("Mahasiswa").select("NIM", { count: "exact", head: true }).eq("Prodi", found.NamaProdi);
+    if ((check.count || 0) > 0) {
+      throw new AdminError(`Masih ada ${check.count} mahasiswa terdaftar di prodi ini.`, "FORBIDDEN");
+    }
+    result(await db.from("Prodi").delete().eq("ID", body.id));
+    return await readRows(db, "Prodi");
+  }
+  if (action === "superAdminAddTahunAjaran") {
+    const nama = body.namaTahunAjaran ? String(body.namaTahunAjaran).trim() : "";
+    if (!nama) throw new AdminError("Nama tahun ajaran wajib diisi.", "VALIDATION");
+    result(await db.from("TahunAjaran").insert({ ID: generateId("TA"), NamaTahunAjaran: nama, StatusAktif: "Tidak Aktif", DibuatPada: now }));
+    return await readRows(db, "TahunAjaran");
+  }
+  if (action === "superAdminSetTahunAjaranAktif") {
+    if (!body.id) throw new AdminError("ID tahun ajaran wajib diisi.", "VALIDATION");
+    const found = result(await db.from("TahunAjaran").select("ID").eq("ID", body.id).maybeSingle());
+    if (!found) throw new AdminError("Tahun ajaran tidak ditemukan.", "NOT_FOUND");
+    result(await db.from("TahunAjaran").update({ StatusAktif: "Tidak Aktif", DiperbaruiPada: now }).neq("ID", body.id));
+    result(await db.from("TahunAjaran").update({ StatusAktif: "Aktif", DiperbaruiPada: now }).eq("ID", body.id));
+    return await readRows(db, "TahunAjaran");
+  }
+  if (action === "superAdminDeleteTahunAjaran") {
+    if (!body.id) throw new AdminError("ID wajib diisi.", "VALIDATION");
+    const found = result(await db.from("TahunAjaran").select("ID,StatusAktif").eq("ID", body.id).maybeSingle());
+    if (!found) throw new AdminError("Tahun ajaran tidak ditemukan.", "NOT_FOUND");
+    if (found.StatusAktif === "Aktif") throw new AdminError("Tahun ajaran yang sedang aktif tidak boleh dihapus.", "FORBIDDEN");
+    const check = await db.from("Mahasiswa").select("NIM", { count: "exact", head: true }).eq("TahunAjaranID", body.id);
+    if ((check.count || 0) > 0) {
+      throw new AdminError(`Masih ada ${check.count} mahasiswa di tahun ajaran ini.`, "FORBIDDEN");
+    }
+    result(await db.from("TahunAjaran").delete().eq("ID", body.id));
+    return await readRows(db, "TahunAjaran");
+  }
+}
+
+async function handleSuperAdminUpdateEntities(db, key, body, action) {
+  await verifySuperAdminToken(db, key, body.token);
+  const now = new Date().toISOString();
+
+  if (action === "superAdminRevokeAdminAkses") {
+    if (!body.id) throw new AdminError("ID akses wajib diisi.", "VALIDATION");
+    const deleted = result(await db.from("AdminAkses").delete().eq("ID", body.id).select("ID"));
+    if (!deleted || deleted.length === 0) throw new AdminError("Akses tidak ditemukan.", "NOT_FOUND");
+    return null;
+  }
+  if (action === "superAdminUpdateAdminAksesWa") {
+    const wa = body.wa ? String(body.wa).trim() : "";
+    if (!body.id || !wa) throw new AdminError("ID dan nomor WhatsApp wajib diisi.", "VALIDATION");
+    const updated = result(await db.from("AdminAkses").update({ WhatsApp: wa }).eq("ID", body.id).select("ID,WhatsApp").maybeSingle());
+    if (!updated) throw new AdminError("Akses tidak ditemukan.", "NOT_FOUND");
+    return { id: updated.ID, wa: updated.WhatsApp };
+  }
+  if (action === "superAdminUpdateMahasiswa") {
+    if (!body.nim) throw new AdminError("NIM wajib diisi.", "VALIDATION");
+    const patch = { DiperbaruiPada: now };
+    if (body.nama !== undefined) patch.Nama = String(body.nama).trim();
+    if (body.wa !== undefined) patch.WhatsApp = String(body.wa).trim();
+    if (body.email !== undefined) patch.Email = String(body.email).trim();
+    if (body.prodi !== undefined) patch.Prodi = String(body.prodi).trim();
+    if (body.fakultas !== undefined) patch.Fakultas = String(body.fakultas).trim();
+    const updated = result(await db.from("Mahasiswa").update(patch).eq("NIM", body.nim).select("*").maybeSingle());
+    if (!updated) throw new AdminError("Mahasiswa tidak ditemukan.", "NOT_FOUND");
+    return updated;
+  }
+  if (action === "superAdminUpdateMentor") {
+    if (!body.email) throw new AdminError("Email mentor wajib diisi.", "VALIDATION");
+    const patch = { DiperbaruiPada: now };
+    if (body.nama !== undefined) patch.Nama = String(body.nama).trim();
+    if (body.jabatan !== undefined) patch.Jabatan = String(body.jabatan).trim();
+    if (body.wa !== undefined) patch.WhatsApp = String(body.wa).trim();
+    if (body.namaMitra !== undefined) patch.NamaMitra = String(body.namaMitra).trim();
+    const updated = result(await db.from("Mentor").update(patch).eq("Email", body.email).select("*").maybeSingle());
+    if (!updated) throw new AdminError("Mentor tidak ditemukan.", "NOT_FOUND");
+    return updated;
+  }
+  if (action === "superAdminUpdateDosen") {
+    if (!body.nuptk) throw new AdminError("NUPTK dosen wajib diisi.", "VALIDATION");
+    const patch = { DiperbaruiPada: now };
+    if (body.nama !== undefined) patch.Nama = String(body.nama).trim();
+    if (body.jabatan !== undefined) patch.Jabatan = String(body.jabatan).trim();
+    if (body.wa !== undefined) patch.WhatsApp = String(body.wa).trim();
+    if (body.email !== undefined) patch.Email = String(body.email).trim();
+    const updated = result(await db.from("Dosen").update(patch).eq("NUPTK", body.nuptk).select("*").maybeSingle());
+    if (!updated) throw new AdminError("Dosen tidak ditemukan.", "NOT_FOUND");
+    return updated;
+  }
+}
+
 export function createAdminHandler(db, secret, supabaseUrl, anonKey) {
   let keyPromise;
   function response(value, status = 200) {
@@ -654,6 +922,18 @@ export function createAdminHandler(db, secret, supabaseUrl, anonKey) {
         case "adminFakultasGetKoprodiList":
           data = await handleAdminFakultasGetKoprodiList(db, key, body);
           break;
+        case "adminSelfUpdateProfile":
+          data = await handleAdminSelfUpdateProfile(db, key, body);
+          break;
+        case "adminFakultasUpdateKoprodi":
+          data = await handleAdminFakultasUpdateKoprodi(db, key, body);
+          break;
+        case "adminFakultasAddDosen":
+          data = await handleAdminFakultasAddDosen(db, key, body);
+          break;
+        case "adminFakultasUpdateDosenReferensi":
+          data = await handleAdminFakultasUpdateDosenReferensi(db, key, body);
+          break;
         case "getSuperAdminRingkasan":
           data = await handleGetSuperAdminRingkasan(db, key, body);
           break;
@@ -674,6 +954,27 @@ export function createAdminHandler(db, secret, supabaseUrl, anonKey) {
           break;
         case "superAdminGetAdminAkses":
           data = await handleSuperAdminGetAdminAkses(db, key, body);
+          break;
+        case "superAdminBulkUpdateStatus":
+          data = await handleSuperAdminBulkUpdateStatus(db, key, body);
+          break;
+        case "superAdminAddFakultas":
+        case "superAdminUpdateFakultas":
+        case "superAdminDeleteFakultas":
+        case "superAdminAddProdi":
+        case "superAdminUpdateProdi":
+        case "superAdminDeleteProdi":
+        case "superAdminAddTahunAjaran":
+        case "superAdminSetTahunAjaranAktif":
+        case "superAdminDeleteTahunAjaran":
+          data = await handleMasterCrud(db, key, body, body.action);
+          break;
+        case "superAdminRevokeAdminAkses":
+        case "superAdminUpdateAdminAksesWa":
+        case "superAdminUpdateMahasiswa":
+        case "superAdminUpdateMentor":
+        case "superAdminUpdateDosen":
+          data = await handleSuperAdminUpdateEntities(db, key, body, body.action);
           break;
         default:
           throw new AdminError("Aksi admin tidak dikenali: " + body.action, "VALIDATION");

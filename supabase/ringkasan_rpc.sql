@@ -3,8 +3,8 @@
 -- Jalankan SQL ini di Supabase Dashboard -> SQL Editor (project baru).
 --
 -- Tujuan: Menghitung seluruh angka statistik Tab Ringkasan langsung di
--- PostgreSQL (COUNT, SUM, GROUP BY) agar Google Apps Script tidak perlu
--- menarik ribuan baris mentah dari 9 tabel sekaligus (hemat Egress).
+-- PostgreSQL (COUNT, SUM, GROUP BY) agar Google Apps Script / Edge Function
+-- tidak perlu menarik ribuan baris mentah dari 9 tabel sekaligus.
 -- =====================================================================
 
 CREATE OR REPLACE FUNCTION public.get_super_admin_ringkasan()
@@ -12,6 +12,7 @@ RETURNS jsonb
 LANGUAGE sql
 SECURITY DEFINER
 SET search_path = public
+SET statement_timeout = '30s'
 AS $$
 WITH
 mp_latest AS (
@@ -39,7 +40,7 @@ pembimbing_latest AS (
 ),
 mk_active AS (
   SELECT
-    mk."ID",
+    mk."ID"::text AS mk_id,
     mk."NIM",
     mk."KodeMK",
     COALESCE(NULLIF(regexp_replace(mk."SKS"::text, '[^0-9]', '', 'g'), ''), '0')::int AS sks
@@ -54,16 +55,18 @@ mk_target AS (
   FROM mk_active
   GROUP BY "NIM"
 ),
-logbook_pemetaan AS (
+logbook_pemetaan_agg AS (
   SELECT
     lb."NIM",
     elem->>'kodeMk' AS kode_mk,
     elem->>'mkId' AS mk_id,
-    CASE
-      WHEN NULLIF(trim(elem->>'jam'), '') ~ '^[0-9]+(\.[0-9]+)?$'
-      THEN (trim(elem->>'jam'))::numeric
-      ELSE 0
-    END AS jam
+    SUM(
+      CASE
+        WHEN NULLIF(trim(elem->>'jam'), '') ~ '^[0-9]+(\.[0-9]+)?$'
+        THEN (trim(elem->>'jam'))::numeric
+        ELSE 0
+      END
+    ) AS jam
   FROM "Logbook" lb
   CROSS JOIN LATERAL jsonb_array_elements(
     CASE
@@ -74,22 +77,20 @@ logbook_pemetaan AS (
     END
   ) AS elem
   WHERE COALESCE(lb."Status", '') <> 'Draf'
+  GROUP BY lb."NIM", elem->>'kodeMk', elem->>'mkId'
 ),
 mk_current AS (
   SELECT
-    lp."NIM",
+    mk."NIM",
     SUM(lp.jam) AS current_hours
-  FROM logbook_pemetaan lp
-  WHERE EXISTS (
-    SELECT 1
-    FROM mk_active mk
-    WHERE mk."NIM" = lp."NIM"
-      AND (
-        (lp.kode_mk IS NOT NULL AND mk."KodeMK" = lp.kode_mk)
-        OR (lp.mk_id IS NOT NULL AND mk."ID"::text = lp.mk_id)
-      )
-  )
-  GROUP BY lp."NIM"
+  FROM mk_active mk
+  JOIN logbook_pemetaan_agg lp
+    ON lp."NIM" = mk."NIM"
+   AND (
+     (lp.kode_mk IS NOT NULL AND lp.kode_mk = mk."KodeMK")
+     OR (lp.kode_mk IS NULL AND lp.mk_id IS NOT NULL AND lp.mk_id = mk.mk_id)
+   )
+  GROUP BY mk."NIM"
 ),
 logbook_pending_total AS (
   SELECT COUNT(*)::int AS cnt
