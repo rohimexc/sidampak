@@ -363,7 +363,7 @@ const Input = ({ label, type = "text", error, disabled, icon: Icon, showPassword
   );
 };
 
-const SearchableSelect = ({ label, options, value, onChange, placeholder, onAddCustom, clearOnSelect }) => {
+const SearchableSelect = ({ label, options, value, onChange, placeholder, onAddCustom, clearOnSelect, onSearchChange, isSearching, emptyText }) => {
   // 1. Berikan fallback string kosong saat inisialisasi awal
   const [searchTerm, setSearchTerm] = useState(value || '');
   const [isOpen, setIsOpen] = useState(false);
@@ -431,16 +431,22 @@ const SearchableSelect = ({ label, options, value, onChange, placeholder, onAddC
           value={searchTerm || ''} // 4. Mencegah error React Warning "value should not be null"
           onChange={(e) => {
             setSearchTerm(e.target.value);
+            if (onSearchChange) onSearchChange(e.target.value);
             setIsOpen(true);
           }}
-          onFocus={() => setIsOpen(true)}
+          onFocus={() => {
+            if (onSearchChange) onSearchChange(searchTerm || '');
+            setIsOpen(true);
+          }}
           onKeyDown={handleKeyDown}
         />
         <Search className="absolute right-4 top-3.5 text-slate-400 dark:text-slate-500 w-5 h-5 pointer-events-none" />
       </div>
       {isOpen && (
         <div className="absolute z-20 w-full mt-2 bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl dark:shadow-slate-900/50 max-h-56 overflow-y-auto ring-1 ring-slate-900/5 dark:ring-white/5">
-          {filteredOptions.length > 0 ? (
+          {isSearching ? (
+            <div className="px-4 py-3 text-sm text-slate-400 dark:text-slate-500 text-center italic">Mencari...</div>
+          ) : filteredOptions.length > 0 ? (
             filteredOptions.map((opt, i) => (
               <div 
                 key={i} 
@@ -451,7 +457,7 @@ const SearchableSelect = ({ label, options, value, onChange, placeholder, onAddC
               </div>
             ))
           ) : (
-            <div className="px-4 py-3 text-sm text-slate-400 dark:text-slate-500 text-center italic">Tidak ada di referensi.</div>
+            <div className="px-4 py-3 text-sm text-slate-400 dark:text-slate-500 text-center italic">{emptyText || 'Tidak ada di referensi.'}</div>
           )}
           
           {safeSearchTerm.trim() && !isExactMatch && onAddCustom && (
@@ -972,7 +978,7 @@ const ResetPasswordView = ({ token, onDone }) => {
 };
 
 // 3. Profile Setup View
-const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggestions, dosenList, onSave, onBagianSaved, onDocUploaded, onSessionExpired, onBack, showToast }) => {
+const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggestions, onSave, onBagianSaved, onDocUploaded, onSessionExpired, onBack, showToast }) => {
   const [step, setStep] = useState(1);
   const [isSaving, setIsSaving] = useState(false); // khusus tombol "Simpan Berkas" (Bagian 4, lewat Apps Script)
   // isSavingStep: loading terpisah per bagian (1/2/3) -- masing-masing
@@ -983,19 +989,45 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   const fakultasOptions = masterData?.fakultas?.length ? masterData.fakultas : FAKULTAS_LIST_FALLBACK;
   const prodiOptions = masterData?.prodi?.length ? masterData.prodi.map(p => p.nama) : PRODI_LIST_FALLBACK;
   const programOptions = masterData?.jenisProgram?.length ? masterData.jenisProgram : PROGRAM_LIST_FALLBACK;
-  // dosenList sekarang datang dari server (tabel Supabase "datadosen",
-  // lewat api.getDosenList) -- bentuknya [{ nama, nuptk }, ...], BUKAN
-  // lagi file statis dosen.json yang key-nya "NAMA DOSEN" (dengan spasi).
-  const dosenOptions = (dosenList || [])
-  .map(d => d.nama)
-  .filter(Boolean); // buang null/undefined/''
+  // Pencarian dosen dilakukan server-side (api.searchDosen) saat user mengetik
+  // minimal 2 huruf agar tidak menarik ribuan baris tabel datadosen sekaligus.
+  const [dosenQuery, setDosenQuery] = useState('');
+  const [dosenList, setDosenList] = useState([]);
+  const [isSearchingDosen, setIsSearchingDosen] = useState(false);
+  const dosenCacheRef = useRef({});
 
-  // Simpan SELURUH record (bukan cuma NUPTK) supaya WA & Email juga bisa
-  // ikut diisi otomatis saat nama dosen dipilih -- lihat handleDplNamaChange.
-  const dosenByNama = (dosenList || []).reduce((acc, d) => {
-    if (d.nama) acc[d.nama] = d;
-    return acc;
-  }, {});
+  useEffect(() => {
+    const term = (dosenQuery || '').trim();
+    if (term.length < 2) {
+      setDosenList([]);
+      setIsSearchingDosen(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearchingDosen(true);
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await api.searchDosen(term, { limit: 20 });
+        if (cancelled) return;
+        rows.forEach((d) => {
+          if (d.nama) dosenCacheRef.current[d.nama] = d;
+        });
+        setDosenList(rows);
+      } catch {
+        if (!cancelled) setDosenList([]);
+      } finally {
+        if (!cancelled) setIsSearchingDosen(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [dosenQuery]);
+
+  const dosenOptions = (dosenList || [])
+    .map(d => d.nama)
+    .filter(Boolean); // buang null/undefined/''
 
   // Saran datalist Nama Program & Nama Mitra (lihat ProgramSuggestions di
   // api.js). Tidak ada fallback hardcode di sini -- belum ada data hanya
@@ -1129,7 +1161,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   // (WA balik ke default '62') supaya tidak salah pasang dengan data
   // dosen lain yang sebelumnya sempat terisi otomatis.
   const handleDplNamaChange = (namaTerpilih) => {
-    const found = dosenByNama[namaTerpilih];
+    const found = dosenCacheRef.current[namaTerpilih];
     setFormData(prev => ({
       ...prev,
       dplNama: namaTerpilih || '',
@@ -1562,6 +1594,9 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                 options={dosenOptions} 
                 value={formData.dplNama} 
                 onChange={handleDplNamaChange} 
+                onSearchChange={setDosenQuery}
+                isSearching={isSearchingDosen}
+                emptyText={(dosenQuery || '').trim().length < 2 ? 'Ketik minimal 2 huruf nama/NUPTK dosen...' : 'Dosen tidak ditemukan.'}
                 placeholder="Cari nama dosen..." 
               />
 
@@ -3407,11 +3442,6 @@ export default function App() {
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const [masterData, setMasterData] = useState(null);
   const [programSuggestions, setProgramSuggestions] = useState(null);
-  // Daftar referensi Dosen (tabel Supabase "datadosen") -- MENGGANTIKAN
-  // file statis dosen.json yang sebelumnya di-import langsung. Default
-  // array kosong (bukan null) supaya .map/.reduce di ProfileSetupView
-  // tetap aman dipanggil sebelum data pertama kali datang.
-  const [dosenList, setDosenList] = useState([]);
   const [isLoadingDashboardData, setIsLoadingDashboardData] = useState(false);
   // Loading per-section: profil tidak lagi menunggu logbook/laporan untuk
   // tampil. Masing-masing punya status loading sendiri supaya DashboardView
@@ -3460,16 +3490,6 @@ export default function App() {
       .then(setProgramSuggestions)
       .catch(() => {});
   }, []);
-
-  // Daftar referensi Dosen (tabel Supabase "datadosen") untuk form DPL
-  // di ProfileSetupView -- hanya dimuat saat mahasiswa membuka halaman
-  // setup profil agar tidak memboroskan egress di halaman login/dashboard.
-  useEffect(() => {
-    if (view !== 'setup' || dosenList.length > 0) return;
-    api.getDosenList({ onCacheHit: setDosenList })
-      .then(setDosenList)
-      .catch(() => {});
-  }, [view, dosenList.length]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -3843,7 +3863,6 @@ export default function App() {
             currentNim={user?.nim} 
             masterData={masterData}
             programSuggestions={programSuggestions}
-            dosenList={dosenList}
             onSave={handleSaveProfile} 
             onBagianSaved={handleBagianSaved}
             onDocUploaded={handleDocUploaded}

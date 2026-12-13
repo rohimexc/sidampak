@@ -192,7 +192,8 @@ export const api = {
   getProfile: (nim, opts = {}) =>
     swr(`profile_${nim}`, () => readMahasiswa(nim, 'profil'), {
       onCacheHit: opts.onCacheHit,
-      maxAgeMs: 30 * 60 * 1000, // 30 menit
+      maxAgeMs: 2 * 60 * 1000, // 2 menit
+      skipIfFresh: true,
     }),
   saveProfile: async (payload) => {
     // Server (handleSaveProfile_) sekarang langsung mengembalikan profil
@@ -219,7 +220,11 @@ export const api = {
   //
   // payload: { nim, docType, fileName, mimeType, fileData(base64) }
   // return : { docType, url }
-  uploadDokumen: (payload) => apiPost('uploadDokumen', payload),
+  uploadDokumen: async (payload) => {
+    const result = await apiPost('uploadDokumen', payload);
+    cacheClear(`profile_${payload.nim}`);
+    return result;
+  },
 
   // --- PROFIL Bagian 1-3 -- LANGSUNG ke Supabase lewat RPC (lihat
   // supabase_profil_rpc.sql) -- TIDAK lewat Apps Script sama sekali.
@@ -235,9 +240,14 @@ export const api = {
   // login ulang, BUKAN diam-diam gagal.
   getProfilBagian123: async (nim, password) => {
     if (!password) throw new Error('Sesi sudah tidak aktif, silakan login ulang untuk memuat Bagian 1-3.');
-    const { data, error } = await supabase.rpc('get_profil_bagian123', { p_nim: nim, p_password: password });
-    if (error) throw new Error(error.message || 'Gagal memuat profil dari Supabase.');
-    return data; // null kalau NIM belum py baris Mahasiswa (harusnya tidak terjadi, NIM dibuat saat register)
+    return swr(`profil123_${nim}`, async () => {
+      const { data, error } = await supabase.rpc('get_profil_bagian123', { p_nim: nim, p_password: password });
+      if (error) throw new Error(error.message || 'Gagal memuat profil dari Supabase.');
+      return data; // null kalau NIM belum py baris Mahasiswa (harusnya tidak terjadi, NIM dibuat saat register)
+    }, {
+      maxAgeMs: 2 * 60 * 1000,
+      skipIfFresh: true,
+    });
   },
 
   saveProfilStep1: async (nim, password, data) => {
@@ -258,6 +268,8 @@ export const api = {
       p_tgl_akhir: data.tglAkhir,
     });
     if (error) throw new Error(error.message || 'Gagal menyimpan Bagian 1.');
+    cacheClear(`profil123_${nim}`);
+    cacheClear(`profile_${nim}`);
     return true;
   },
 
@@ -272,6 +284,8 @@ export const api = {
       p_matkul: cleaned,
     });
     if (error) throw new Error(error.message || 'Gagal menyimpan Bagian 2.');
+    cacheClear(`profil123_${nim}`);
+    cacheClear(`profile_${nim}`);
     return true;
   },
 
@@ -289,6 +303,8 @@ export const api = {
       p_dpl_email: data.dplEmail,
     });
     if (error) throw new Error(error.message || 'Gagal menyimpan Bagian 3.');
+    cacheClear(`profil123_${nim}`);
+    cacheClear(`profile_${nim}`);
     return true;
   },
 
@@ -304,7 +320,8 @@ export const api = {
       }));
     }, {
       onCacheHit: opts.onCacheHit,
-      maxAgeMs: 10 * 60 * 1000, // 10 menit -- logbook lebih sering berubah
+      maxAgeMs: 2 * 60 * 1000, // 2 menit
+      skipIfFresh: true,
     }),
   saveLogbook: async (payload) => {
     // Server (handleSaveLogbook_) sekarang langsung mengembalikan SELURUH
@@ -327,7 +344,8 @@ export const api = {
   getLaporan: (nim, opts = {}) =>
     swr(`laporan_${nim}`, () => readMahasiswa(nim, 'laporan'), {
       onCacheHit: opts.onCacheHit,
-      maxAgeMs: 10 * 60 * 1000,
+      maxAgeMs: 2 * 60 * 1000, // 2 menit
+      skipIfFresh: true,
     }),
   saveLaporan: async (payload) => {
     // Server (handleSaveLaporan_) sekarang langsung mengembalikan object
@@ -410,6 +428,21 @@ export const api = {
   // nama_dosen, wa, email) -- BEDA dari konvensi PascalCase yang dipakai
   // tabel lain di project ini (NUPTK, Nama). Sesuaikan di sini kalau
   // skema tabel berubah lagi nanti.
+  // Pencarian & paginasi server-side untuk tabel Supabase "datadosen"
+  // agar tidak menarik ribuan baris sekaligus ke browser.
+  searchDosen: async (query = '', { limit = 20, offset = 0 } = {}) => {
+    const clean = String(query || '').trim().replace(/[,()%*]/g, ' ');
+    let req = supabase
+      .from('datadosen')
+      .select('id, nama_dosen, nuptk, wa, email')
+      .order('nama_dosen');
+    if (clean) {
+      req = req.or(`nama_dosen.ilike.%${clean}%,nuptk.ilike.%${clean}%`);
+    }
+    const { data, error } = await req.range(offset, offset + limit - 1);
+    if (error) throw new Error(error.message);
+    return (data || []).map((r) => ({ id: r.id, nama: r.nama_dosen, nuptk: r.nuptk, wa: r.wa, email: r.email }));
+  },
   getDosenList: (opts = {}) =>
     swr('dosenList', async () => {
       // PENTING: Supabase/PostgREST membatasi SELECT ke maksimal 1000 baris
@@ -457,14 +490,30 @@ export const api = {
   },
 
   // --- REVIEWER ---
-  getReviewerQueue: (token) =>
-    reviewerRequest('getReviewerQueue', { token }),
-  getMahasiswaDetailForReviewer: (nim, token) =>
-    reviewerRequest('getMahasiswaDetailForReviewer', { nim, token }),
-  reviewApprove: (type, id, token) =>
-    reviewerRequest('reviewApprove', { type, id, token }),
-  reviewRevisi: (type, id, catatan, token) =>
-    reviewerRequest('reviewRevisi', { type, id, catatan, token }),
+  getReviewerQueue: (token, opts = {}) =>
+    swr(`reviewerQueue_${token}`, () => reviewerRequest('getReviewerQueue', { token }), {
+      onCacheHit: opts.onCacheHit,
+      maxAgeMs: 2 * 60 * 1000,
+      skipIfFresh: true,
+    }),
+  getMahasiswaDetailForReviewer: (nim, token, opts = {}) =>
+    swr(`reviewerDetail_${token}_${nim}`, () => reviewerRequest('getMahasiswaDetailForReviewer', { nim, token }), {
+      onCacheHit: opts.onCacheHit,
+      maxAgeMs: 2 * 60 * 1000,
+      skipIfFresh: true,
+    }),
+  reviewApprove: async (type, id, token) => {
+    const result = await reviewerRequest('reviewApprove', { type, id, token });
+    cacheClearPrefix(`reviewerQueue_${token}`);
+    cacheClearPrefix(`reviewerDetail_${token}`);
+    return result;
+  },
+  reviewRevisi: async (type, id, catatan, token) => {
+    const result = await reviewerRequest('reviewRevisi', { type, id, catatan, token });
+    cacheClearPrefix(`reviewerQueue_${token}`);
+    cacheClearPrefix(`reviewerDetail_${token}`);
+    return result;
+  },
 
   // Reminder WhatsApp ke Mentor & DPL (lihat handleSendReminder_ di
   // Api.gs) -- server yang benar-benar mengirim lewat gateway WA &

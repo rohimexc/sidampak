@@ -678,10 +678,15 @@ const DosenRow = ({ d, adminToken, onSaved, showToast }) => {
   );
 };
 
+const DOSEN_PAGE_SIZE = 50;
+
 const DosenManagementModal = ({ adminToken, onClose, showToast }) => {
   const [list, setList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedTerm, setDebouncedTerm] = useState('');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
   const [addNama, setAddNama] = useState('');
   const [addNuptk, setAddNuptk] = useState('');
@@ -689,27 +694,31 @@ const DosenManagementModal = ({ adminToken, onClose, showToast }) => {
   const [addEmail, setAddEmail] = useState('');
   const [isAdding, setIsAdding] = useState(false);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedTerm(searchTerm);
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
   const load = useCallback(async () => {
     setIsLoading(true);
     try {
-      const rows = await api.getDosenList({
-        onCacheHit: (cached) => { setList(cached || []); setIsLoading(false); },
+      const rows = await api.searchDosen(debouncedTerm, {
+        limit: DOSEN_PAGE_SIZE + 1,
+        offset: page * DOSEN_PAGE_SIZE,
       });
-      setList(rows || []);
+      setHasMore(rows.length > DOSEN_PAGE_SIZE);
+      setList(rows.slice(0, DOSEN_PAGE_SIZE));
     } catch (err) {
       showToast(err.message || 'Gagal memuat daftar dosen.', 'error');
     } finally {
       setIsLoading(false);
     }
-  }, [showToast]);
+  }, [debouncedTerm, page, showToast]);
 
   useEffect(() => { load(); }, [load]);
-
-  const filtered = useMemo(() => {
-    const term = (searchTerm || '').toLowerCase();
-    if (!term) return list;
-    return list.filter(d => (d.nama || '').toLowerCase().includes(term) || (d.nuptk || '').includes(term));
-  }, [list, searchTerm]);
 
   const handleAdd = async () => {
     if (!addNama.trim() || !addNuptk.trim()) { showToast('Nama dan NUPTK wajib diisi.', 'error'); return; }
@@ -767,18 +776,37 @@ const DosenManagementModal = ({ adminToken, onClose, showToast }) => {
 
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
           <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">Daftar Dosen ({filtered.length})</h3>
+            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm">Daftar Dosen (Hal. {page + 1})</h3>
             <button onClick={load} disabled={isLoading} title="Muat ulang" className="p-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg disabled:opacity-50">
               {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             </button>
           </div>
           {isLoading && list.length === 0 ? (
             <div className="py-10"><Loader2 className="w-6 h-6 text-indigo-600 animate-spin mx-auto" /></div>
-          ) : filtered.length === 0 ? (
+          ) : list.length === 0 ? (
             <p className="text-center text-sm text-slate-400 dark:text-slate-500 py-8">Tidak ada dosen ditemukan.</p>
           ) : (
             <div>
-              {filtered.map(d => <DosenRow key={d.id} d={d} adminToken={adminToken} onSaved={load} showToast={showToast} />)}
+              {list.map(d => <DosenRow key={d.id} d={d} adminToken={adminToken} onSaved={load} showToast={showToast} />)}
+            </div>
+          )}
+          {(page > 0 || hasMore) && (
+            <div className="p-3 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-xs font-bold">
+              <button
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+                disabled={page === 0 || isLoading}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40"
+              >
+                Sebelumnya
+              </button>
+              <span className="text-slate-500 dark:text-slate-400">Halaman {page + 1}</span>
+              <button
+                onClick={() => setPage(p => p + 1)}
+                disabled={!hasMore || isLoading}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 disabled:opacity-40"
+              >
+                Berikutnya
+              </button>
             </div>
           )}
         </div>
