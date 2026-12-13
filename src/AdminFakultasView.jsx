@@ -9,6 +9,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 import * as XLSX from 'xlsx';
 
 import { api, theme } from './api'; // lihat catatan kontrak backend di bagian bawah file ini
+import { useDelayedLoading, TopPreloaderBar, AdminFakultasSkeleton, DetailModalSkeleton } from './LoadingSkeletons';
 
 // =====================================================================
 // UTIL LOKAL — file ini MANDIRI (tidak import dari App.jsx) supaya bisa
@@ -262,6 +263,7 @@ const MahasiswaDetailView = ({ nim, adminToken, onClose }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [data, setData] = useState(null);
+  const showDetailSkeleton = useDelayedLoading(isLoading, 1000);
 
   useEffect(() => {
     let cancelled = false;
@@ -285,7 +287,8 @@ const MahasiswaDetailView = ({ nim, adminToken, onClose }) => {
         </h1>
       </div>
 
-      {isLoading && <PageLoader label="Memuat detail..." />}
+      <TopPreloaderBar active={isLoading} />
+      {isLoading && (showDetailSkeleton ? <DetailModalSkeleton /> : <div className="flex-1" />)}
 
       {!isLoading && error && (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
@@ -860,7 +863,9 @@ export default function AdminFakultasView({ adminToken }) {
   const toggleTheme = () => setThemeMode(prev => (prev === 'dark' ? 'light' : 'dark'));
 
   const loadData = useCallback(async (tahunAjaranId) => {
-    if (!hasToken) { setIsLoading(false); return; }
+    const showPageSkeleton = useDelayedLoading(isLoading && mahasiswaList.length === 0, 1000);
+
+  if (!hasToken) { setIsLoading(false); return; }
     let gotCacheHit = false;
     setLoadError('');
 
@@ -1063,6 +1068,8 @@ export default function AdminFakultasView({ adminToken }) {
     }
   };
 
+  const showPageSkeleton = useDelayedLoading(isLoading && mahasiswaList.length === 0, 1000);
+
   if (!hasToken) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 h-screen p-8 text-center">
@@ -1073,7 +1080,14 @@ export default function AdminFakultasView({ adminToken }) {
     );
   }
 
-  if (isLoading && mahasiswaList.length === 0) return <PageLoader label="Memuat data..." />;
+  if (isLoading && mahasiswaList.length === 0) {
+    return (
+      <>
+        <TopPreloaderBar active />
+        {showPageSkeleton ? <AdminFakultasSkeleton /> : <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />}
+      </>
+    );
+  }
 
   if (loadError) {
     return (

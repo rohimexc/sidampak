@@ -7,6 +7,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 import * as XLSX from 'xlsx';
 
 import { api } from './api';
+import { useDelayedLoading, TopPreloaderBar, ReviewerQueueSkeleton, DetailModalSkeleton } from './LoadingSkeletons';
 
 // =====================================================================
 // UTIL LOKAL
@@ -230,6 +231,8 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [showHelpModal, setShowHelpModal] = useState(false);
 
   const hasToken = !!reviewerToken;
+  const showQueueSkeleton = useDelayedLoading(isLoadingQueue, 1000);
+  const showDetailSkeleton = useDelayedLoading(!!selectedMhsId && (detailLoading || !detailData), 1000);
 
   const loadQueue = useCallback(async () => {
     if (!hasToken) { setIsLoadingQueue(false); return; }
@@ -494,7 +497,14 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     );
   }
 
-  if (isLoadingQueue) return <PageLoader label="Memuat antrean review..." />;
+  if (isLoadingQueue) {
+    return (
+      <>
+        <TopPreloaderBar active />
+        {showQueueSkeleton ? <ReviewerQueueSkeleton /> : <div className="min-h-screen bg-slate-50" />}
+      </>
+    );
+  }
 
   if (loadError) {
     return (
@@ -524,7 +534,8 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
               <h1 className="text-lg font-extrabold text-slate-800 tracking-tight truncate">{mhs?.nama || 'Memuat...'}</h1>
             </div>
           </div>
-          <PageLoader label="Memuat data mahasiswa..." />
+          <TopPreloaderBar active />
+          {showDetailSkeleton ? <DetailModalSkeleton /> : <div className="flex-1 bg-slate-50" />}
         </div>
       );
     }

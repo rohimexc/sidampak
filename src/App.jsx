@@ -12,6 +12,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 import { api, session, localDrafts, theme, pingServer, DAILY_WRITE_WARNING } from './api';
+import { useDelayedLoading, TopPreloaderBar, DashboardSkeleton, LogbookCardsSkeleton } from './LoadingSkeletons';
 
 // --- MOCK DATA & CONSTANTS (yang TIDAK datang dari server) ---
 // Daftar ini dipakai sebagai fallback kalau getMasterData() belum selesai
@@ -1162,6 +1163,8 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   // (dosen tidak terdaftar di data referensi), NUPTK/WA/Email dikosongkan
   // (WA balik ke default '62') supaya tidak salah pasang dengan data
   // dosen lain yang sebelumnya sempat terisi otomatis.
+  const showLogbookSkeleton = useDelayedLoading(isLogbooksLoading && logbooks.length === 0, 1000);
+
   const handleSendReminder = async () => {
     if (!currentNim) {
       showToast('NIM tidak ditemukan. Silakan login ulang.', 'error');
@@ -2044,6 +2047,8 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   // di sini hanya menampilkan hasilnya -- tidak ada lagi simulasi
   // setTimeout/sessionStorage seperti versi sebelumnya (yang TIDAK
   // benar-benar mengirim apa pun).
+  const showLogbookSkeleton = useDelayedLoading(isLogbooksLoading && logbooks.length === 0, 1000);
+
   const handleSendReminder = async () => {
     setIsReminding(true);
     try {
@@ -2300,22 +2305,8 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         </div>
 
         <div className="space-y-4">
-          {isLogbooksLoading && logbooks.length === 0 && (
-            <>
-              {[0, 1, 2].map(i => (
-                <div key={`skeleton-${i}`} className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] border border-slate-100 dark:border-slate-700 animate-pulse">
-                  <div className="flex gap-4">
-                    <div className="bg-slate-100 dark:bg-slate-700 w-14 h-14 rounded-2xl flex-shrink-0" />
-                    <div className="flex-1 min-w-0 flex flex-col justify-center gap-2">
-                      <div className="h-3.5 bg-slate-100 dark:bg-slate-700 rounded-full w-2/3" />
-                      <div className="h-3 bg-slate-100 dark:bg-slate-700 rounded-full w-full" />
-                      <div className="h-3 bg-slate-100 dark:bg-slate-700 rounded-full w-1/4 mt-1" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </>
-          )}
+          <TopPreloaderBar active={(isLogbooksLoading && logbooks.length === 0) || isLaporanLoading} />
+          {showLogbookSkeleton && <LogbookCardsSkeleton count={3} />}
           {logbooks.slice(0, 5).map(lb => (
             <div key={lb.id} className={`relative bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border transition-colors group overflow-hidden
               ${lb.status.includes('Revisi') ? 'border-rose-200 shadow-rose-100/50' : 'border-slate-100 dark:border-slate-700 hover:border-indigo-100'}`}>
@@ -3897,6 +3888,8 @@ export default function App() {
     }
   };
 
+  const showDashboardSkeleton = useDelayedLoading(view === 'loadingDashboard', 1000);
+
   useEffect(() => {
     if (view === 'dashboard' && "Notification" in window && Notification.permission !== "denied") {
       Notification.requestPermission();
@@ -3906,11 +3899,11 @@ export default function App() {
   return (
     <div className="bg-slate-100 dark:bg-slate-950 min-h-screen font-sans flex justify-center">
       <div className="w-full max-w-7xl bg-white dark:bg-slate-800 min-h-screen shadow-2xl overflow-hidden relative flex flex-col">
-        
+        <TopPreloaderBar active={view === 'loadingDashboard' || view === 'loading'} />
         <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: '', type: 'success' })} />
 
         {view === 'loading' && <PageLoader label="Memuat Sistem..." />}
-        {view === 'loadingDashboard' && <PageLoader label="Mengambil data profil..." />}
+        {view === 'loadingDashboard' && (showDashboardSkeleton ? <DashboardSkeleton /> : <div className="flex-1 bg-slate-50 dark:bg-slate-950" />)}
         {view === 'login' && <LoginView onLogin={handleLogin} themeMode={themeMode} onToggleTheme={toggleTheme} />}
         {view === 'resetPassword' && (
           <ResetPasswordView

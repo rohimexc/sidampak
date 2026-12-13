@@ -10,6 +10,13 @@ import { FaWhatsapp } from 'react-icons/fa';
 import * as XLSX from 'xlsx';
 
 import { api, theme } from './api'; // lihat catatan kontrak backend di bagian bawah file ini
+import {
+  useDelayedLoading,
+  TopPreloaderBar,
+  SuperAdminRingkasanSkeleton,
+  SuperAdminTableSkeleton,
+  DetailModalSkeleton,
+} from './LoadingSkeletons';
 
 // =====================================================================
 // UTIL LOKAL -- file ini MANDIRI, sama seperti AdminFakultasView.jsx
@@ -715,8 +722,11 @@ const MahasiswaDetailView = ({ nim, token, onClose, showToast }) => {
     setTimeout(() => setResetCopied(false), 2000);
   };
 
+  const showDetailSkeleton = useDelayedLoading(isLoading, 1000);
+
   return (
     <div className="fixed inset-0 z-50 bg-white dark:bg-slate-800 flex flex-col animate-in slide-in-from-bottom-full sm:slide-in-from-right-10 duration-300">
+      <TopPreloaderBar active={isLoading} />
       <div className="bg-white dark:bg-slate-800 px-4 sm:px-6 pt-6 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-10 flex items-center gap-3">
         <button onClick={onClose} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-2xl transition-colors">
           <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
@@ -724,7 +734,7 @@ const MahasiswaDetailView = ({ nim, token, onClose, showToast }) => {
         <h1 className="text-lg font-extrabold text-slate-800 dark:text-slate-100 tracking-tight truncate">{data?.profile?.nama || 'Detail Mahasiswa'}</h1>
       </div>
 
-      {isLoading && <PageLoader label="Memuat detail..." />}
+      {isLoading && (showDetailSkeleton ? <DetailModalSkeleton /> : <div className="flex-1" />)}
       {!isLoading && error && (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
           <AlertCircle className="w-10 h-10 text-rose-500 mb-3" />
@@ -997,6 +1007,7 @@ const MahasiswaTab = ({ token, showToast }) => {
   const [selectedNim, setSelectedNim] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState('');
+  const showTableSkeleton = useDelayedLoading(isLoading, 1000);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 400);
@@ -1253,8 +1264,9 @@ const MahasiswaTab = ({ token, showToast }) => {
         )}
       </div>
 
+      <TopPreloaderBar active={isLoading} />
       {isLoading ? (
-        <div className="py-16"><Loader2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400 animate-spin mx-auto" /></div>
+        showTableSkeleton ? <SuperAdminTableSkeleton rows={5} /> : null
       ) : filteredPageData.length === 0 ? (
         <div className="bg-white dark:bg-slate-800 p-10 rounded-[2rem] text-center border border-slate-100 dark:border-slate-700 shadow-sm">
           <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
@@ -2467,6 +2479,8 @@ export default function AdminUniversitasView() {
 
   useEffect(() => { loadRingkasan(); }, [session?.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const showRingkasanSkeleton = useDelayedLoading(isLoadingRingkasan, 1000);
+
   if (!session) return <SuperAdminLoginView onLoggedIn={handleLoggedIn} themeMode={themeMode} onToggleTheme={toggleTheme} />;
 
   const tabs = [
@@ -2514,9 +2528,10 @@ export default function AdminUniversitasView() {
       {/* Konten -- padding bawah ekstra di layar <lg supaya tidak
           ketutupan bottom navbar fixed. */}
       <div className="max-w-5xl mx-auto p-3 sm:p-4 md:p-6 pb-24 lg:pb-6">
+        <TopPreloaderBar active={activeTab === 'ringkasan' && isLoadingRingkasan} />
         {activeTab === 'ringkasan' && (
           isLoadingRingkasan
-            ? <div className="py-16"><Loader2 className="w-8 h-8 text-indigo-600 dark:text-indigo-400 animate-spin mx-auto" /></div>
+            ? (showRingkasanSkeleton ? <SuperAdminRingkasanSkeleton /> : null)
             : <RingkasanTab ringkasanData={ringkasanData} fakultasOptions={fakultasOptions} onRefresh={loadRingkasan} isLoading={isLoadingRingkasan} />
         )}
         {activeTab === 'mahasiswa' && <MahasiswaTab token={session.token} showToast={showToast} />}
