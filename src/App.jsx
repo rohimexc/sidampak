@@ -981,6 +981,7 @@ const ResetPasswordView = ({ token, onDone }) => {
 const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggestions, onSave, onBagianSaved, onDocUploaded, onSessionExpired, onBack, showToast }) => {
   const [step, setStep] = useState(1);
   const [isSaving, setIsSaving] = useState(false); // khusus tombol "Simpan Berkas" (Bagian 4, lewat Apps Script)
+  const [isReminding, setIsReminding] = useState(false);
   // isSavingStep: loading terpisah per bagian (1/2/3) -- masing-masing
   // punya tombol "Simpan Bagian Ini" sendiri yang langsung ke Supabase,
   // TIDAK saling mengunci tombol bagian lain.
@@ -1160,6 +1161,22 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   // (dosen tidak terdaftar di data referensi), NUPTK/WA/Email dikosongkan
   // (WA balik ke default '62') supaya tidak salah pasang dengan data
   // dosen lain yang sebelumnya sempat terisi otomatis.
+  const handleSendReminder = async () => {
+    if (!currentNim) {
+      showToast('NIM tidak ditemukan. Silakan login ulang.', 'error');
+      return;
+    }
+    setIsReminding(true);
+    try {
+      const result = await api.sendReminder(currentNim);
+      showToast(result.message || 'Reminder terkirim.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim reminder. Cek koneksi internet Anda.', 'error');
+    } finally {
+      setIsReminding(false);
+    }
+  };
+
   const handleDplNamaChange = (namaTerpilih) => {
     const found = dosenCacheRef.current[namaTerpilih];
     setFormData(prev => ({
@@ -1570,9 +1587,30 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
           <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
             <div className="bg-amber-50 dark:bg-amber-900/20 p-5 rounded-[2rem] border border-amber-100 dark:border-amber-800/50 flex gap-4 items-start shadow-sm">
               <Info className="w-6 h-6 text-amber-500 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-              <p className="text-sm text-amber-700 dark:text-amber-200 font-medium leading-relaxed">
-                Data ini akan digunakan untuk mengirimkan <b className="text-amber-900 dark:text-amber-100">Link Review</b> ke Mentor/DPL via WhatsApp atau Email. Pastikan data yang dimasukkan sudah benar dan sesuai termasuk nomor WhatsApp dan email aktif.
-              </p>
+              <div className="text-sm text-amber-700 dark:text-amber-200 font-medium leading-relaxed space-y-2">
+                <p>
+                  Data ini akan digunakan untuk mengirimkan <b className="text-amber-900 dark:text-amber-100">tautan review</b> kepada Mentor/DPL melalui WhatsApp atau email. Pastikan seluruh data yang dimasukkan sudah benar, termasuk nomor WhatsApp dan alamat email yang aktif.
+                </p>
+                <div>
+                  <p className="font-bold text-amber-900 dark:text-amber-100 mb-1">Ketentuan Reminder:</p>
+                  <ul className="list-disc pl-5 space-y-1">
+                    <li>Reminder hanya dapat dikirim 1 kali dalam 3 × 24 jam oleh salah satu perwakilan mahasiswa bimbingan untuk masing-masing Mentor/DPL.</li>
+                    <li>Jika salah satu mahasiswa bimbingan telah mengirimkan reminder, mahasiswa lainnya tidak perlu mengirimkan kembali.</li>
+                    <li>
+                      Apabila setelah 3 × 24 jam tautan review belum diterima melalui WhatsApp maupun email Mentor/DPL, silakan{' '}
+                      <button
+                        type="button"
+                        onClick={handleSendReminder}
+                        disabled={isReminding}
+                        className="font-bold underline text-amber-900 dark:text-amber-100 hover:text-indigo-600 dark:hover:text-indigo-300 disabled:opacity-50 disabled:cursor-not-allowed inline"
+                      >
+                        {isReminding ? 'mengirim reminder...' : 'kirim ulang reminder'}
+                      </button>{' '}
+                      setelah memastikan tidak ada kesalahan penulisan nomor WhatsApp dan alamat email.
+                    </li>
+                  </ul>
+                </div>
+              </div>
             </div>
 
             <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">

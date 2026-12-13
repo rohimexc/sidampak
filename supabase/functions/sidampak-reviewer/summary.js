@@ -48,18 +48,22 @@ export function buildSummary(mahasiswaList, logbookRows, laporanRows, dokumenRow
   return mahasiswaList.map(function (m) {
     const nim = m.NIM;
     const mp = mpByNim[nim] || null;
-    const mataKuliahRows = mkByNim[nim] || [];
-    const logbooksForNim = logbooksByNim[nim] || [];
     const programId = mp ? mp.ProgramID : '';
+    const mataKuliahRows = (mkByNim[nim] || []).filter(function (mk) {
+      return !programId || mk.ProgramID === programId;
+    });
+    const logbooksForNim = logbooksByNim[nim] || [];
     const program = programId ? programById[programId] : null;
 
     const jamPerKodeMk = {};
     logbooksForNim.forEach(function (lb) {
       if (lb.Status === 'Draf') return;
       const pemetaan = arrayValue(lb.PemetaanMatkul);
+      const seenInLogbook = {};
       pemetaan.forEach(function (p) {
         const kode = p.kodeMk;
-        if (!kode) return;
+        if (!kode || seenInLogbook[kode]) return;
+        seenInLogbook[kode] = true;
         jamPerKodeMk[kode] = (jamPerKodeMk[kode] || 0) + (Number(p.jam) || 0);
       });
     });
