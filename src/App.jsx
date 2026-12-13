@@ -2010,6 +2010,24 @@ const DocUploadRow = ({ label, docType, value, status, labelText, onUpload }) =>
     </div>
   </div>
 );
+const getLogbookFilterChips = (items) => [
+  { id: 'semua', label: 'Semua' },
+  { id: 'draf', label: 'Draf' },
+  { id: 'menunggu_mentor', label: 'Menunggu Persetujuan Mentor' },
+  { id: 'menunggu_dpl', label: 'Menunggu Persetujuan DPL' },
+  { id: 'revisi', label: 'Revisi', count: (items || []).filter(l => (l.status || '').includes('Revisi')).length },
+  { id: 'disetujui', label: 'Disetujui' },
+];
+
+const matchesLogbookStatusFilter = (lb, filterId) => {
+  if (filterId === 'draf') return lb.status === 'Draf';
+  if (filterId === 'menunggu_mentor') return lb.status === 'Menunggu Persetujuan Mentor';
+  if (filterId === 'menunggu_dpl') return lb.status === 'Menunggu Persetujuan DPL';
+  if (filterId === 'revisi') return (lb.status || '').includes('Revisi');
+  if (filterId === 'disetujui') return lb.status === 'Disetujui';
+  return true;
+};
+
 // 4. Dashboard View
 const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, localDraftsList: localDraftsProp, onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, onRefresh, themeMode, onToggleTheme }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -2356,12 +2374,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
 
         {logbooks.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3 no-scrollbar">
-            {[
-              { id: 'semua', label: 'Semua' },
-              { id: 'revisi', label: 'Perlu Revisi', count: logbooks.filter(l => (l.status || '').includes('Revisi')).length },
-              { id: 'menunggu', label: 'Menunggu' },
-              { id: 'disetujui', label: 'Disetujui' },
-            ].map((chip) => (
+            {getLogbookFilterChips(logbooks).map((chip) => (
               <button
                 key={chip.id}
                 type="button"
@@ -2387,12 +2400,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           <TopPreloaderBar active={(isLogbooksLoading && logbooks.length === 0) || isLaporanLoading} />
           {showLogbookSkeleton && <LogbookCardsSkeleton count={3} />}
           {logbooks
-            .filter((lb) => {
-              if (logbookFilter === 'revisi') return (lb.status || '').includes('Revisi');
-              if (logbookFilter === 'menunggu') return (lb.status || '').includes('Menunggu');
-              if (logbookFilter === 'disetujui') return lb.status === 'Disetujui';
-              return true;
-            })
+            .filter((lb) => matchesLogbookStatusFilter(lb, logbookFilter))
             .slice(0, 5)
             .map(lb => (
             <div key={lb.id} className={`relative bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border transition-colors group overflow-hidden
@@ -2592,9 +2600,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   const filteredData = useMemo(() => {
     const term = (searchTerm || '').toLowerCase();
     return sortedData.filter(log => {
-      if (statusFilter === 'revisi' && !(log.status || '').includes('Revisi')) return false;
-      if (statusFilter === 'menunggu' && !(log.status || '').includes('Menunggu')) return false;
-      if (statusFilter === 'disetujui' && log.status !== 'Disetujui') return false;
+      if (!matchesLogbookStatusFilter(log, statusFilter)) return false;
       return (
         (log.deskripsi || '').toLowerCase().includes(term) ||
         (log.kegiatan || []).join(', ').toLowerCase().includes(term) ||
@@ -2868,12 +2874,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
           </div>
 
           <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            {[
-              { id: 'semua', label: 'Semua' },
-              { id: 'revisi', label: 'Perlu Revisi', count: logbooks.filter(l => (l.status || '').includes('Revisi')).length },
-              { id: 'menunggu', label: 'Menunggu' },
-              { id: 'disetujui', label: 'Disetujui' },
-            ].map((chip) => (
+            {getLogbookFilterChips(logbooks).map((chip) => (
               <button
                 key={chip.id}
                 type="button"
