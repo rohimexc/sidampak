@@ -2265,6 +2265,18 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   };
 
   const totalJam = mkProgress.reduce((acc, curr) => acc + curr.currentHours, 0);
+  const revisiCount = useMemo(
+    () => logbooks.filter(lb => (lb.status || '').includes('Revisi')).length,
+    [logbooks]
+  );
+
+  const handleEditClick = (lb) => {
+    if (lb?.status === 'Disetujui') {
+      const ok = window.confirm('Logbook ini sudah berstatus Disetujui. Jika diubah, status persetujuan perlu ditinjau ulang oleh Reviewer. Lanjutkan edit?');
+      if (!ok) return;
+    }
+    onEditLogbook(lb);
+  };
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 pb-20 relative">
@@ -2307,7 +2319,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         </div>
       </div>
 
-      <div className="px-6 -mt-16 relative z-20 mb-6">
+      <div className="px-6 -mt-16 relative z-20 mb-6 max-w-6xl mx-auto w-full">
         <div 
           onClick={onViewAllLogs}
           role="button"
@@ -2342,10 +2354,40 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 overflow-y-auto px-6 pb-6 max-w-6xl mx-auto w-full">
+        {revisiCount > 0 && (
+          <div className="mb-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-[1.75rem] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-900/50 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-rose-900 dark:text-rose-200">
+                  Ada {revisiCount} logbook perlu diperbaiki
+                </p>
+                <p className="text-xs font-medium text-rose-700 dark:text-rose-300/90 mt-0.5">
+                  Reviewer mengembalikan logbook Anda dengan catatan revisi. Segera periksa dan kirim ulang.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLogbookFilter('revisi');
+                document.getElementById('logbook-terbaru-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors shrink-0 self-start sm:self-center"
+            >
+              Lihat Logbook Revisi
+            </button>
+          </div>
+        )}
+
+        <div className="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
+          <div className="lg:col-span-5">
         <div className="flex justify-between items-center mb-4 mt-2">
           <h2 className="text-lg font-extrabold text-slate-800 dark:text-slate-100">Progres Rekognisi</h2>
-          <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded-lg uppercase tracking-wide">1 SKS = 45 Jam</span>
+          <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-1 rounded-lg uppercase tracking-wide">1 SKS = 45 Jam</span>
         </div>
 
         {overallProgress.totalTargetHours > 0 && (
@@ -2399,7 +2441,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           </div>
         )}
         
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 gap-4 mb-8">
           {mkProgress.map(mk => (
             <div key={mk.id} className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col items-center justify-center relative overflow-hidden group hover:shadow-md transition-shadow">
               <div className="relative w-20 h-20 mb-3">
@@ -2433,39 +2475,41 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
              </div>
           )}
         </div>
+          </div>
 
+          <div className="lg:col-span-7">
         {localDraftsProp && localDraftsProp.length > 0 && (
           <div className="mb-8">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                 Draf Tersimpan
-                <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-lg">{localDraftsProp.length}</span>
+                <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 rounded-lg">{localDraftsProp.length}</span>
               </h2>
               <span className="text-[9px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">Belum dikirim</span>
             </div>
             <div className="space-y-3">
               {localDraftsProp.map(draft => (
-                <div key={draft.localDraftId} className="bg-amber-50/60 p-4 rounded-2xl border border-amber-100 flex items-center gap-3">
-                  <div className="bg-white dark:bg-slate-800 w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 border border-amber-100">
+                <div key={draft.localDraftId} className="bg-amber-50/70 dark:bg-amber-950/30 p-4 rounded-2xl border border-amber-200/80 dark:border-amber-800/50 flex items-center gap-3">
+                  <div className="bg-white dark:bg-slate-800 w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0 border border-amber-100 dark:border-amber-800/50">
                     <FileText className="w-5 h-5 text-amber-500" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
                       {draft.kegiatan?.length ? draft.kegiatan.join(', ') : 'Logbook belum diberi judul'}
                     </p>
-                    <p className="text-[10px] font-bold text-amber-600 uppercase tracking-wide mt-0.5">
+                    <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wide mt-0.5">
                       {formatDateIndoShort(draft.tanggal)} • Tersimpan di perangkat ini saja
                     </p>
                   </div>
                   <button 
                     onClick={() => onEditLocalDraft(draft)} 
-                    className="px-3 py-2 bg-white dark:bg-slate-800 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold hover:bg-amber-100 transition-colors shrink-0"
+                    className="px-3 py-2 bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700 rounded-xl text-xs font-bold hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors shrink-0"
                   >
                     Lanjutkan
                   </button>
                   <button 
                     onClick={() => onDiscardLocalDraft(draft.localDraftId)} 
-                    className="p-2 text-rose-400 hover:bg-rose-50 rounded-xl transition-colors shrink-0"
+                    className="p-2 text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors shrink-0"
                     title="Hapus draf"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -2476,7 +2520,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           </div>
         )}
 
-        <div className="flex justify-between items-center mb-3">
+        <div id="logbook-terbaru-section" className="flex justify-between items-center mb-3 scroll-mt-4">
           <h2 className="text-lg font-extrabold text-slate-800 dark:text-slate-100">Logbook Terbaru</h2>
           <div className="flex gap-2">
             {onRefresh && (
@@ -2542,10 +2586,10 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
               ${lb.status.includes('Revisi') ? 'border-rose-200 shadow-rose-100/50' : 'border-slate-100 dark:border-slate-700 hover:border-indigo-100'}`}>
               
               {lb.status.includes('Revisi') && lb.catatanRevisi && (
-                <div className="mb-4 bg-rose-50 p-3.5 rounded-xl border border-rose-100 flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+                <div className="mb-4 bg-rose-50 dark:bg-rose-950/30 p-3.5 rounded-xl border border-rose-100 dark:border-rose-800/50 flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-rose-500 dark:text-rose-400 shrink-0" />
                   <div>
-                    <p className="text-[10px] font-bold text-rose-600 uppercase tracking-widest mb-1">Catatan Reviewer:</p>
+                    <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-widest mb-1">Catatan Reviewer:</p>
                     <p className="text-sm font-medium text-slate-700 dark:text-slate-200 leading-snug">{lb.catatanRevisi}</p>
                   </div>
                 </div>
@@ -2571,19 +2615,23 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
               </div>
 
 
-              <div className="flex gap-2 mt-4 pt-4 border-t border-slate-50 dark:border-slate-800">
-                  <button onClick={() => onEditLogbook(lb)} className="flex-1 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors">
+              <div className="flex gap-2 mt-4 pt-4 border-t border-slate-50 dark:border-slate-700/70">
+                  <button onClick={() => handleEditClick(lb)} className="flex-1 py-2.5 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors">
                     <Pencil className="w-3.5 h-3.5" /> Edit
                   </button>
-                  <button onClick={() => setConfirmDeleteId(lb.id)} className="flex-1 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors">
+                  <button onClick={() => setConfirmDeleteId(lb.id)} className="flex-1 py-2.5 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors">
                     <Trash2 className="w-3.5 h-3.5" /> Hapus
                   </button>
               </div>
 
 
               {confirmDeleteId === lb.id && (
-                <div className="absolute inset-0 bg-white/95 dark:bg-slate-800/95 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-10 animate-in fade-in zoom-in-95 duration-200 rounded-[2rem]">
-                  <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Yakin hapus logbook ini?</p>
+                <div className="absolute inset-0 bg-white/95 dark:bg-slate-800/95 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-10 animate-in fade-in zoom-in-95 duration-200 rounded-[2rem] px-4 text-center">
+                  <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
+                    {lb.status === 'Disetujui'
+                      ? 'Perhatian: Logbook ini sudah Disetujui! Yakin hapus?'
+                      : 'Yakin hapus logbook ini?'}
+                  </p>
                   <div className="flex gap-2">
                     <button 
                       onClick={() => handleConfirmDelete(lb.id)} 
@@ -2615,6 +2663,8 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
               </button>
             </div>
           )}
+        </div>
+          </div>
         </div>
       </div>
 
@@ -2820,6 +2870,13 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   const [deletingId, setDeletingId] = useState(null);
   const [statusFilter, setStatusFilter] = useState('semua');
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
+  const handleEditClick = (lb) => {
+    if (lb?.status === 'Disetujui') {
+      const ok = window.confirm('Logbook ini sudah berstatus Disetujui. Jika diubah, status persetujuan perlu ditinjau ulang oleh Reviewer. Lanjutkan edit?');
+      if (!ok) return;
+    }
+    onEditLogbook && onEditLogbook(lb);
+  };
   const handleConfirmDelete = async (id) => {
     setDeletingId(id);
     try {
@@ -3194,33 +3251,98 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
+        <div className="md:hidden space-y-3">
+          {currentEntries.length > 0 ? (
+            currentEntries.map(lb => (
+              <div key={lb.id} className="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">{formatDateIndoShort(lb.tanggal)}</p>
+                    <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1 mt-0.5">
+                      <Clock className="w-3 h-3" /> {lb.durasi} Jam
+                    </p>
+                  </div>
+                  <span className={`text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wider ${getStatusBadgeClass(lb.status)}`}>
+                    {lb.status}
+                  </span>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">{lb.kegiatan.join(', ')}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-3 leading-relaxed">{lb.deskripsi}</p>
+                </div>
+
+                {lb.pemetaanMk && lb.pemetaanMk.length > 0 && (
+                  <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40 px-3 py-1.5 rounded-xl">
+                    {formatPemetaan(lb.pemetaanMk)}
+                  </p>
+                )}
+
+                {lb.foto && lb.foto.length > 0 && (
+                  <div className="flex gap-2 flex-wrap">
+                    {lb.foto.map((img, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setLightbox({ images: lb.foto.map(getSafeImageUrl), index: idx })}
+                        className="focus:outline-none"
+                      >
+                        <img loading="lazy" src={getSafeImageUrl(img)} alt={`Doc ${idx}`} className="h-12 w-12 object-cover rounded-xl shadow-sm border border-slate-200 dark:border-slate-600" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-slate-700 print:hidden">
+                  <button
+                    onClick={() => handleEditClick(lb)}
+                    className="flex-1 py-2 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Edit
+                  </button>
+                  <button
+                    onClick={() => setConfirmDeleteId(lb.id)}
+                    className="flex-1 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Hapus
+                  </button>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="bg-white dark:bg-slate-800 p-8 rounded-2xl text-center text-sm text-slate-400 dark:text-slate-500 border border-slate-100 dark:border-slate-700">
+              Tidak ada data ditemukan.
+            </div>
+          )}
+        </div>
+
+        <div className="hidden md:block bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-600">
-                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:bg-slate-700" onClick={() => requestSort('tanggal')}>
+                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => requestSort('tanggal')}>
                     <div className="flex items-center gap-1">Tanggal <ArrowUpDown className="w-3 h-3 text-slate-400 dark:text-slate-500" /></div>
                   </th>
-                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:bg-slate-700" onClick={() => requestSort('kegiatan')}>
+                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => requestSort('kegiatan')}>
                     <div className="flex items-center gap-1">Kegiatan <ArrowUpDown className="w-3 h-3 text-slate-400 dark:text-slate-500" /></div>
                   </th>
-                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:bg-slate-700" onClick={() => requestSort('durasi')}>
+                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => requestSort('durasi')}>
                     <div className="flex items-center gap-1">Durasi <ArrowUpDown className="w-3 h-3 text-slate-400 dark:text-slate-500" /></div>
                   </th>
                   <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">Deskripsi</th>
                   <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">Dokumentasi</th>
                   <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">Pemetaan Matkul</th>
-                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:bg-slate-700" onClick={() => requestSort('status')}>
+                  <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700" onClick={() => requestSort('status')}>
                     <div className="flex items-center gap-1">Status <ArrowUpDown className="w-3 h-3 text-slate-400 dark:text-slate-500" /></div>
                   </th>
                   <th className="p-3 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide text-center print:hidden">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
                 {currentEntries.length > 0 ? (
                   currentEntries.map(lb => (
-                    <tr key={lb.id} className="hover:bg-slate-50 dark:bg-slate-900 transition-colors">
+                    <tr key={lb.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors">
                       <td className="p-3 text-sm font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">{formatDateIndoShort(lb.tanggal)}</td>
                       <td className="p-3 text-sm font-semibold text-slate-700 dark:text-slate-200 min-w-[120px]">{lb.kegiatan.join(', ')}</td>
                       <td className="p-3 text-sm font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">{lb.durasi} Jam</td>
@@ -3245,7 +3367,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
                         )}
                       </td>
 
-                      <td className="p-3 text-xs font-semibold text-indigo-700 min-w-[140px]">
+                      <td className="p-3 text-xs font-semibold text-indigo-700 dark:text-indigo-300 min-w-[140px]">
                         {formatPemetaan(lb.pemetaanMk)}
                       </td>
 
@@ -3258,15 +3380,15 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
                         
                         <div className="flex gap-1.5 justify-center">
                             <button 
-                              onClick={() => onEditLogbook && onEditLogbook(lb)} 
-                              className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg transition-colors"
+                              onClick={() => handleEditClick(lb)} 
+                              className="p-2 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 rounded-lg transition-colors"
                               title="Edit"
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
                             <button 
                               onClick={() => setConfirmDeleteId(lb.id)} 
-                              className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors"
+                              className="p-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 rounded-lg transition-colors"
                               title="Hapus"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -3278,43 +3400,47 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="7" className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">Tidak ada data ditemukan.</td>
+                    <td colSpan="8" className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">Tidak ada data ditemukan.</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-          
-          {entriesPerPage !== 'all' && totalPages > 1 && (
-            <div className="p-4 border-t border-slate-100 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900 print:hidden">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Hal {currentPage} dari {totalPages}
-              </span>
-              <div className="flex gap-1">
-                <button 
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold disabled:opacity-50"
-                >
-                  Prev
-                </button>
-                <button 
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
         </div>
+
+        {entriesPerPage !== 'all' && totalPages > 1 && (
+          <div className="p-4 rounded-2xl border border-slate-100 dark:border-slate-700 flex justify-between items-center bg-white dark:bg-slate-800 shadow-sm print:hidden">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Hal {currentPage} dari {totalPages}
+            </span>
+            <div className="flex gap-1">
+              <button 
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold disabled:opacity-50"
+              >
+                Prev
+              </button>
+              <button 
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {confirmDeleteId && (
         <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-6 print:hidden">
           <div className="bg-white dark:bg-slate-800 rounded-[2rem] p-6 max-w-sm w-full shadow-2xl animate-in zoom-in-95 duration-200">
-            <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-4 text-center">Yakin hapus logbook ini?</p>
+            <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-4 text-center">
+              {logbooks.find(x => x.id === confirmDeleteId)?.status === 'Disetujui'
+                ? 'Perhatian: Logbook ini sudah Disetujui! Yakin ingin menghapusnya?'
+                : 'Yakin hapus logbook ini?'}
+            </p>
             <div className="flex gap-3">
               <button 
                 onClick={() => setConfirmDeleteId(null)} 
@@ -3344,7 +3470,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   );
 };
 // 5. Logbook Form View (Langkah 2) - MULTIPLE IMAGES + SUBMIT ASYNC KE SERVER
-const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraft, onBack, showToast, editingLogbook }) => {
+const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraft, onBack, showToast, editingLogbook, lastLogbook }) => {
   
   const initialFoto = editingLogbook 
   ? (Array.isArray(editingLogbook.foto) ? editingLogbook.foto : (editingLogbook.foto ? [editingLogbook.foto] : []))
@@ -3446,6 +3572,22 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
     if (val && !formData.kegiatan.includes(val)) {
       setFormData(prev => ({ ...prev, kegiatan: [...prev.kegiatan, val] }));
     }
+  };
+
+  const handleCopyLastMeta = () => {
+    if (!lastLogbook) return;
+    const validCodes = new Set((profile?.mataKuliah || []).map(mk => mk.kode));
+    const copiedPemetaan = (lastLogbook.pemetaanMk || [])
+      .filter(pm => validCodes.has(pm.kodeMk))
+      .map(pm => ({ ...pm }));
+    const copiedKegiatan = Array.isArray(lastLogbook.kegiatan) ? [...lastLogbook.kegiatan] : [];
+    setFormData(prev => ({
+      ...prev,
+      kegiatan: copiedKegiatan.length > 0 ? copiedKegiatan : prev.kegiatan,
+      durasi: prev.durasi !== '' ? prev.durasi : (lastLogbook.durasi ?? ''),
+      pemetaanMk: copiedPemetaan.length > 0 ? copiedPemetaan : prev.pemetaanMk,
+    }));
+    showToast && showToast('Kategori & pemetaan matkul dari logbook terakhir disalin.', 'success');
   };
 
   const removeKegiatan = (keg) => {
@@ -3572,15 +3714,29 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-3xl mx-auto w-full space-y-6">
         
         {isEditMode && formData.status.includes('Revisi') && formData.catatanRevisi && (
-          <div className="bg-rose-50 p-4 rounded-2xl border border-rose-100 flex gap-3 shadow-sm">
-            <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
+          <div className="bg-rose-50 dark:bg-rose-950/30 p-4 rounded-2xl border border-rose-100 dark:border-rose-800/50 flex gap-3 shadow-sm">
+            <AlertCircle className="w-5 h-5 text-rose-500 dark:text-rose-400 shrink-0" />
             <div>
-              <p className="text-[10px] font-bold text-rose-600 uppercase tracking-widest mb-1">Perbaiki Menurut Catatan Ini:</p>
-              <p className="text-sm font-semibold text-rose-900">{formData.catatanRevisi}</p>
+              <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-widest mb-1">Perbaiki Menurut Catatan Ini:</p>
+              <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">{formData.catatanRevisi}</p>
             </div>
+          </div>
+        )}
+
+        {!isEditMode && lastLogbook && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleCopyLastMeta}
+              disabled={isBusy}
+              className="px-3.5 py-2 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Salin Kategori & Matkul dari Logbook Terakhir
+            </button>
           </div>
         )}
 
@@ -3623,12 +3779,20 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
             disabled={isBusy}
           />
 
-          {isValidDuration && profile.mataKuliah && profile.mataKuliah.length > 0 && (
-            <div className="bg-indigo-50/50 p-5 rounded-2xl border border-indigo-100 mt-4">
-              <div className="flex justify-between items-center mb-3">
-                <h3 className="text-xs font-bold text-indigo-900 uppercase tracking-wide">Pemetaan Jam ke Matkul</h3>
-                <span className={`text-[10px] font-bold px-2 py-1 rounded-lg ${isMappingValid ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
-                  {totalMapped} / {formData.durasi} Jam
+          {isValidDuration && profile.mataKuliah && profile.mataKuliah.length > 0 && (() => {
+            const parsedDur = parseFloat(formData.durasi) || 0;
+            const diffHours = Number((parsedDur - totalMapped).toFixed(2));
+            const statusText = diffHours > 0
+              ? `Kurang ${diffHours} jam lagi`
+              : diffHours < 0
+                ? `Kelebihan ${Math.abs(diffHours)} jam`
+                : `Sesuai (${totalMapped} / ${formData.durasi} Jam)`;
+            return (
+            <div className="bg-indigo-50/50 dark:bg-indigo-950/30 p-5 rounded-2xl border border-indigo-100 dark:border-indigo-800/50 mt-4">
+              <div className="flex justify-between items-center gap-2 mb-3">
+                <h3 className="text-xs font-bold text-indigo-900 dark:text-indigo-200 uppercase tracking-wide">Pemetaan Jam ke Matkul</h3>
+                <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg ${isMappingValid ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300'}`}>
+                  {statusText}
                 </span>
               </div>
               
@@ -3636,12 +3800,12 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
                 {profile.mataKuliah.map(mk => {
                   const mappedVal = formData.pemetaanMk.find(m => m.kodeMk === mk.kode)?.jam || '';
                   return (
-                    <div key={mk.id} className="flex items-center gap-3 bg-white dark:bg-slate-800 p-3 rounded-xl border border-indigo-50 shadow-sm">
+                    <div key={mk.id} className="flex items-center gap-3 bg-white dark:bg-slate-800 p-3 rounded-xl border border-indigo-50 dark:border-slate-700 shadow-sm">
                       <span className="flex-1 text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{mk.nama}</span>
                       <input 
                         type="number" 
                         disabled={isBusy}
-                        className="w-16 p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-center font-bold text-indigo-600 outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50" 
+                        className="w-16 p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-center font-bold text-indigo-600 dark:text-indigo-400 outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50" 
                         placeholder="0" 
                         value={mappedVal}
                         onChange={(e) => handleMkMapChange(mk.kode, e.target.value)}
@@ -3651,7 +3815,8 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
                 })}
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
 
         <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
@@ -3696,7 +3861,7 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
             ))}
             
             {formData.foto.length < 4 && (
-              <div className="relative border-2 border-dashed border-slate-300 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:bg-slate-700 rounded-2xl aspect-square flex flex-col items-center justify-center transition-all cursor-pointer">
+              <div className="relative border-2 border-dashed border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-2xl aspect-square flex flex-col items-center justify-center transition-all cursor-pointer">
                 <input 
                   type="file" 
                   accept="image/*" 
@@ -3713,13 +3878,15 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
           <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-3 text-center">Format: JPG/PNG. Maksimal 4 Foto.</p>
         </div>
 
+        </div>
       </div>
 
-      <div className="p-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 flex gap-4 shadow-[0_-10px_20px_-10px_rgba(0,0,0,0.05)] relative z-20">
+      <div className="p-4 sm:p-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 shadow-[0_-10px_20px_-10px_rgba(0,0,0,0.05)] relative z-20">
+        <div className="max-w-3xl mx-auto w-full flex gap-4">
         <button 
           onClick={handleSaveDraft}
           disabled={isBusy}
-          className="px-4 py-4 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold rounded-2xl hover:bg-slate-200 dark:bg-slate-600 transition-colors shrink-0 flex items-center gap-2 disabled:opacity-70"
+          className="px-4 py-4 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold rounded-2xl hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors shrink-0 flex items-center gap-2 disabled:opacity-70"
         >
           {isSavingDraft ? <ButtonSpinner className="w-4 h-4" /> : null} Simpan Draf
         </button>
@@ -3727,10 +3894,11 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
           disabled={!canSave || isBusy}
           onClick={handleSubmit}
           className={`flex-1 py-4 font-bold rounded-2xl text-white shadow-lg transition-all flex items-center justify-center gap-2
-            ${canSave && !isBusy ? 'bg-slate-900 shadow-slate-900/20 hover:bg-slate-800 active:scale-95' : 'bg-slate-300 shadow-none text-slate-500 dark:text-slate-400'}`}
+            ${canSave && !isBusy ? 'bg-slate-900 dark:bg-indigo-600 shadow-slate-900/20 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95' : 'bg-slate-300 dark:bg-slate-700 shadow-none text-slate-500 dark:text-slate-400'}`}
         >
           {isSubmitting ? <><ButtonSpinner /> Mengirim...</> : <><Send className="w-5 h-5" /> Submit</>}
         </button>
+        </div>
       </div>
       <PhotoLightbox
         images={lightbox.images}
@@ -4410,7 +4578,8 @@ export default function App() {
           <LogbookFormView 
             key={editingLogbook ? (editingLogbook.id || editingLogbook.localDraftId) : 'new'} 
             profile={profile} 
-            editingLogbook={editingLogbook} 
+            editingLogbook={editingLogbook}
+            lastLogbook={logbooks[0] || null}
             onSave={handleSaveLogbook} 
             onSaveLocalDraft={handleSaveLocalDraft}
             onDiscardLocalDraft={handleDiscardLocalDraft}
