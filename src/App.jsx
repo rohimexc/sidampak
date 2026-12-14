@@ -2280,41 +2280,49 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 pb-20 relative">
-      <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-indigo-900 text-white rounded-b-[2.5rem] px-6 pt-10 pb-24 shadow-xl relative overflow-hidden">
+      <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-indigo-900 text-white rounded-b-[2.5rem] px-6 pt-6 sm:pt-8 pb-24 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl mix-blend-screen"></div>
-        <div className="flex justify-between items-start mb-8 relative z-10">
-          <div>
-            <p className="text-indigo-200 font-medium text-sm tracking-wide uppercase mb-1">Dashboard Mahasiswa</p>
-            <h1 className="text-2xl font-extrabold tracking-tight">{profile.nama || 'Mahasiswa'}</h1>
-            <p className="text-sm text-indigo-300 mt-1 flex items-center gap-1 font-medium">
-              <MapPin className="w-4 h-4"/> {profile.mitra || 'Belum ada Mitra'}
+        <div className="max-w-6xl mx-auto w-full relative z-10 mb-2">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <p className="text-indigo-200 font-bold text-[11px] sm:text-xs tracking-wider uppercase whitespace-nowrap">
+              Dashboard Mahasiswa
             </p>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Theme Toggle */}
+              <ThemeToggle 
+                mode={themeMode} 
+                onToggle={onToggleTheme} 
+                className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all"
+              />
+
+              {/* Tombol Profil */}
+              <button 
+                onClick={onEditProfile} 
+                title="Profil Saya" 
+                className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all cursor-pointer"
+              >
+                <User className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+
+              {/* Tombol Keluar */}
+              <button 
+                onClick={() => {
+                  if (window.confirm('Yakin ingin keluar dari akun?')) onLogout();
+                }} 
+                title="Keluar" 
+                className="ml-0.5 w-9 h-9 sm:w-11 sm:h-11 bg-rose-500/25 hover:bg-rose-500/80 text-rose-100 hover:text-white backdrop-blur-md border border-rose-400/30 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            {/* Theme Toggle */}
-            <ThemeToggle 
-              mode={themeMode} 
-              onToggle={onToggleTheme} 
-              className="w-12 h-12 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-2xl flex items-center justify-center transition-all"
-            />
 
-            {/* Tombol Profil */}
-            <button 
-              onClick={onEditProfile} 
-              title="Profil Saya" 
-              className="w-12 h-12 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-2xl flex items-center justify-center transition-all cursor-pointer"
-            >
-              <User className="w-6 h-6" />
-            </button>
-
-            {/* Tombol Keluar */}
-            <button 
-              onClick={onLogout} 
-              title="Keluar" 
-              className="w-12 h-12 bg-rose-500/80 hover:bg-rose-600 text-white backdrop-blur-md border border-rose-500/30 rounded-2xl flex items-center justify-center transition-all cursor-pointer"
-            >
-              <LogOut className="w-6 h-6" />
-            </button>
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug">{profile.nama || 'Mahasiswa'}</h1>
+            <p className="text-xs sm:text-sm text-indigo-300 mt-1 flex items-center gap-1.5 font-medium">
+              <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="truncate">{profile.mitra || 'Belum ada Mitra'}</span>
+            </p>
           </div>
         </div>
       </div>
