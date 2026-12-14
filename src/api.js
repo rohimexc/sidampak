@@ -519,8 +519,19 @@ export const api = {
       maxAgeMs: 2 * 60 * 1000,
       skipIfFresh: true,
     }),
+  clearReviewerCache: (token) => {
+    if (!token) return;
+    cacheClearPrefix(`reviewerQueue_${token}`);
+    cacheClearPrefix(`reviewerDetail_${token}`);
+  },
   reviewApprove: async (type, id, token) => {
     const result = await reviewerRequest('reviewApprove', { type, id, token });
+    cacheClearPrefix(`reviewerQueue_${token}`);
+    cacheClearPrefix(`reviewerDetail_${token}`);
+    return result;
+  },
+  reviewBulkApprove: async (logbookIds, laporanIds, token) => {
+    const result = await reviewerRequest('reviewBulkApprove', { logbookIds, laporanIds, token });
     cacheClearPrefix(`reviewerQueue_${token}`);
     cacheClearPrefix(`reviewerDetail_${token}`);
     return result;

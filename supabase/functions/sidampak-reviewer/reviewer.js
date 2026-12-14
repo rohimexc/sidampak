@@ -189,7 +189,54 @@ async function review(db, reviewer, { action, type, id, catatan }) {
   update = row.Status === null ? update.is("Status", null) : update.eq("Status", row.Status);
   const saved = result(await update.select("ID").maybeSingle());
   if (!saved) throw new ReviewerError("Status sudah berubah. Muat ulang dan coba lagi.", "CONFLICT");
-  return { id: saved.ID };
+  return { id: saved.ID, status: patch.Status };
+}
+
+async function bulkApprove(db, reviewer, { logbookIds = [], laporanIds = [] }) {
+  const lbIds = Array.isArray(logbookIds) ? logbookIds.filter(Boolean) : [];
+  const lapIds = Array.isArray(laporanIds) ? laporanIds.filter(Boolean) : [];
+  if (lbIds.length === 0 && lapIds.length === 0) {
+    throw new ReviewerError("Tidak ada item yang dipilih.", "VALIDATION");
+  }
+
+  const relations = await readRows(db, "Pembimbing", (q) => q.eq(reviewer.config.relation, reviewer.identifier));
+  const allowedNims = relations.map((r) => r.NIM).filter(Boolean);
+  if (allowedNims.length === 0) {
+    throw new ReviewerError("Tidak ada mahasiswa bimbingan terdaftar.", "FORBIDDEN");
+  }
+
+  const nextStatus = reviewer.role === "mentor" ? reviewerRoles.dpl.pending : "Disetujui";
+  const patch = { Status: nextStatus, DiperbaruiPada: new Date().toISOString() };
+
+  const approveBatch = async (table, ids) => {
+    const approved = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100);
+      const saved = result(
+        await db
+          .from(table)
+          .update(patch)
+          .in("ID", batch)
+          .in("NIM", allowedNims)
+          .eq("Status", reviewer.config.pending)
+          .select("ID"),
+      );
+      (saved || []).forEach((r) => approved.push(r.ID));
+    }
+    return approved;
+  };
+
+  const [approvedLogbookIds, approvedLaporanIds] = await Promise.all([
+    approveBatch("Logbook", lbIds),
+    approveBatch("Laporan", lapIds),
+  ]);
+
+  return {
+    successCount: approvedLogbookIds.length + approvedLaporanIds.length,
+    nextStatus,
+    approvedLogbookIds,
+    approvedLaporanIds,
+  };
 }
 
 export function createReviewerHandler(db, secret) {
@@ -202,7 +249,7 @@ export function createReviewerHandler(db, secret) {
     if (request.method !== "POST") return response({ ok: false, message: "Gunakan POST." }, 405);
     try {
       const body = await request.json().catch(() => null);
-      if (!body || !["getReviewerQueue", "getMahasiswaDetailForReviewer", "reviewApprove", "reviewRevisi"].includes(body.action)) {
+      if (!body || !["getReviewerQueue", "getMahasiswaDetailForReviewer", "reviewApprove", "reviewRevisi", "reviewBulkApprove"].includes(body.action)) {
         throw new ReviewerError("Aksi reviewer tidak dikenali.", "VALIDATION");
       }
       if (!secret) throw new Error("REVIEWER_TOKEN_SECRET belum disetel.");
@@ -212,6 +259,7 @@ export function createReviewerHandler(db, secret) {
       switch (body.action) {
         case "getReviewerQueue": data = await queue(db, reviewer); break;
         case "getMahasiswaDetailForReviewer": data = await detail(db, reviewer, body.nim); break;
+        case "reviewBulkApprove": data = await bulkApprove(db, reviewer, body); break;
         default: data = await review(db, reviewer, body);
       }
       return response({ ok: true, data });
