@@ -863,9 +863,7 @@ export default function AdminFakultasView({ adminToken }) {
   const toggleTheme = () => setThemeMode(prev => (prev === 'dark' ? 'light' : 'dark'));
 
   const loadData = useCallback(async (tahunAjaranId) => {
-    const showPageSkeleton = useDelayedLoading(isLoading && mahasiswaList.length === 0, 1000);
-
-  if (!hasToken) { setIsLoading(false); return; }
+    if (!hasToken) { setIsLoading(false); return; }
     let gotCacheHit = false;
     setLoadError('');
 
