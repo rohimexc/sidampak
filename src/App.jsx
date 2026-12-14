@@ -2878,6 +2878,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   const [deletingId, setDeletingId] = useState(null);
   const [statusFilter, setStatusFilter] = useState('semua');
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const handleEditClick = (lb) => {
     if (lb?.status === 'Disetujui') {
       const ok = window.confirm('Logbook ini sudah berstatus Disetujui. Jika diubah, status persetujuan perlu ditinjau ulang oleh Reviewer. Lanjutkan edit?');
@@ -2976,212 +2977,260 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
     setSortConfig({ key, direction });
   };
 
+  const escapeCsvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+  const escapeHtml = (val) => String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
   const exportToCSV = () => {
+    if (filteredData.length === 0) {
+      showToast && showToast('Tidak ada data logbook untuk diekspor.', 'error');
+      return;
+    }
+
     const profileInfo = [
-      `"Nama Mahasiswa","${profile.nama || '-'}"`,
-      `"NIM","${profile.nim || '-'}"`,
-      `"Prodi","${profile.prodi || '-'}"`,
-      `"Nama Mentor","${profile.mentorNama || '-'}"`,
-      `"Nama DPL","${profile.dplNama || '-'}"`,
-      `"Mitra Penugasan","${profile.mitra || '-'}"`,
-      ""
+      [escapeCsvCell('Nama Mahasiswa'), escapeCsvCell(profile.nama || '-')].join(','),
+      [escapeCsvCell('NIM'), escapeCsvCell(profile.nim || '-')].join(','),
+      [escapeCsvCell('Prodi'), escapeCsvCell(profile.prodi || '-')].join(','),
+      [escapeCsvCell('Nama Mentor'), escapeCsvCell(profile.mentorNama || '-')].join(','),
+      [escapeCsvCell('Nama DPL'), escapeCsvCell(profile.dplNama || '-')].join(','),
+      [escapeCsvCell('Mitra Penugasan'), escapeCsvCell(profile.mitra || '-')].join(','),
+      ''
     ];
 
-    const headers = ['Tanggal', 'Kegiatan', 'Durasi (Jam)', 'Deskripsi', 'Dokumentasi', 'Pemetaan Matkul', 'Status', 'Paraf Mentor'];
+    const headers = ['Tanggal', 'Kegiatan', 'Durasi (Jam)', 'Deskripsi', 'Dokumentasi', 'Pemetaan Matkul', 'Status', 'Paraf Mentor'].map(escapeCsvCell);
     const rows = filteredData.map(lb => [
-      formatDateIndoShort(lb.tanggal),
-      `"${lb.kegiatan.join(', ')}"`,
-      lb.durasi,
-      `"${lb.deskripsi.replace(/"/g, '""')}"`,
-      `"${lb.foto?.length ? lb.foto.length + ' Foto' : '-'}"`, 
-      `"${formatPemetaan(lb.pemetaanMk)}"`,
-      lb.status,
-      '""' 
+      escapeCsvCell(formatDateIndoShort(lb.tanggal)),
+      escapeCsvCell((lb.kegiatan || []).join(', ')),
+      escapeCsvCell(lb.durasi),
+      escapeCsvCell(lb.deskripsi),
+      escapeCsvCell(lb.foto?.length ? `${lb.foto.length} Foto` : '-'),
+      escapeCsvCell(formatPemetaan(lb.pemetaanMk)),
+      escapeCsvCell(lb.status),
+      escapeCsvCell('')
     ]);
-    
-    const rekapHeader = ["", "", "", "", "", "", "", ""];
-    const rekapTitle = ['"REKAPITULASI PROGRES REKOGNISI SKS"', "", "", "", "", "", "", ""];
-    const rekapCols = ['"Kode MK"', '"Nama MK"', '"SKS"', '"Jumlah Logbook"', '"Capaian Jam"', '"Persentase (%)"', "", ""];
+
+    const rekapHeader = ['', '', '', '', '', '', '', ''];
+    const rekapTitle = [escapeCsvCell('REKAPITULASI PROGRES REKOGNISI SKS'), '', '', '', '', '', '', ''];
+    const rekapCols = ['Kode MK', 'Nama MK', 'SKS', 'Jumlah Logbook', 'Capaian Jam', 'Persentase (%)'].map(escapeCsvCell).concat(['', '']);
     const rekapRows = mkProgress.map(mk => [
-      `"${mk.kode}"`,
-      `"${mk.nama}"`,
-      `"${mk.sks}"`,
-      `"${mk.jumlahLogbook}"`,
-      `"${mk.currentHours}/${mk.targetHours} Jam"`,
-      `"${mk.percentage}%"`,
-      "", ""
+      escapeCsvCell(mk.kode),
+      escapeCsvCell(mk.nama),
+      escapeCsvCell(mk.sks),
+      escapeCsvCell(mk.jumlahLogbook),
+      escapeCsvCell(`${mk.currentHours}/${mk.targetHours} Jam`),
+      escapeCsvCell(`${mk.percentage}%`),
+      '', ''
     ]);
 
     const footerInfo = [
-      "",
-      `"","","","","","","Mengetahui DPL,"`,
-      `""`,
-      `""`,
-      `""`,
-      `"","","","","","","${profile.dplNama || '-'}"`,
-      `"","","","","","","NUPTK. ${profile.dplNuptk || '-'}"`
+      '',
+      ['', '', '', '', '', '', '', escapeCsvCell('Mengetahui DPL,')].join(','),
+      '',
+      '',
+      '',
+      ['', '', '', '', '', '', '', escapeCsvCell(profile.dplNama || '-')].join(','),
+      ['', '', '', '', '', '', '', escapeCsvCell(`NUPTK. ${profile.dplNuptk || '-'}`)].join(',')
     ];
 
-    const csvContent = "data:text/csv;charset=utf-8," + 
-      profileInfo.join("\n") + "\n" +
-      headers.join(',') + "\n" + 
-      rows.map(e => e.join(',')).join("\n") + "\n" +
-      rekapHeader.join(',') + "\n" +
-      rekapTitle.join(',') + "\n" +
-      rekapCols.join(',') + "\n" +
-      rekapRows.map(e => e.join(',')).join("\n") + "\n" +
-      footerInfo.join("\n");
+    const csvContent = [
+      ...profileInfo,
+      headers.join(','),
+      ...rows.map(r => r.join(',')),
+      rekapHeader.join(','),
+      rekapTitle.join(','),
+      rekapCols.join(','),
+      ...rekapRows.map(r => r.join(',')),
+      ...footerInfo
+    ].join('\r\n');
 
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Data_Logbook_${profile.nama}_${new Date().getTime()}.csv`);
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeName = (profile.nama || 'Mahasiswa').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `Data_Logbook_${safeName}_${Date.now()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast && showToast(`File CSV (${filteredData.length} logbook) berhasil diunduh.`, 'success');
   };
 
-  const exportToPDF = () => {
-    const printWindow = window.open('', '', 'height=800,width=1200');
-    printWindow.document.write('<html><head><title>Export PDF Logbook</title>');
-    
-    printWindow.document.write(`
-      <style>
-        @page { size: landscape; margin: 15mm; }
-        body { font-family: Arial, sans-serif; padding: 0; font-size: 11px; color: #000; } 
-        h2 { text-align: center; margin-bottom: 20px; font-size: 16px; text-transform: uppercase; } 
-        
-        .header-table { width: 100%; margin-bottom: 20px; border: none; }
-        .header-table td { padding: 3px 10px 3px 0; border: none; vertical-align: top; font-size: 12px; }
-        
-        .data-table { width: 100%; border-collapse: collapse; margin-top: 10px; } 
-        .data-table th, .data-table td { border: 1px solid #000; padding: 8px; text-align: left; vertical-align: top; } 
-        .data-table th { background-color: #f2f2f2; font-weight: bold; text-align: center; } 
-        
-        .doc-images { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
-        .doc-images img { width: 60px; height: 60px; object-fit: cover; border: 1px solid #ddd; border-radius: 4px; }
-        
-        .footer-signature { width: 100%; margin-top: 40px; }
-        .signature-box { float: right; text-align: left; width: 250px; font-size: 12px; }
-        .signature-space { height: 70px; }
-        
-        .page-break { page-break-before: always; margin-top: 20px; }
-        .clearfix::after { content: ""; clear: both; display: table; }
-      </style>
-    `);
-    printWindow.document.write('</head><body>');
-    
-    printWindow.document.write(`<h2>Logbook Pelaksanaan Kampus Berdampak</h2>`);
-    
-    printWindow.document.write(`
-      <table class="header-table">
-        <tr><td width="130"><strong>Nama Mahasiswa</strong></td><td width="10">:</td><td>${profile.nama || '-'}</td></tr>
-        <tr><td><strong>NIM</strong></td><td>:</td><td>${profile.nim || '-'}</td></tr>
-        <tr><td><strong>Prodi</strong></td><td>:</td><td>${profile.prodi || '-'}</td></tr>
-        <tr><td><strong>Nama Mentor</strong></td><td>:</td><td>${profile.mentorNama || '-'}</td></tr>
-        <tr><td><strong>Nama DPL</strong></td><td>:</td><td>${profile.dplNama || '-'}</td></tr>
-        <tr><td><strong>Mitra Penugasan</strong></td><td>:</td><td>${profile.mitra || '-'}</td></tr>
-      </table>
-    `);
-
-    let tableHtml = '<table class="data-table"><thead><tr><th width="70">Tanggal</th><th width="120">Kegiatan</th><th width="50">Durasi</th><th>Deskripsi</th><th width="100">Dokumentasi</th><th width="120">Pemetaan Matkul</th><th width="80">Status</th><th width="80">Paraf Mentor</th></tr></thead><tbody>';
-    
-    filteredData.forEach(lb => {
-       let imagesHtml = '-';
-       if (lb.foto && lb.foto.length > 0) {
-        
-         imagesHtml = `<div class="doc-images">${lb.foto.map(img => `<img src="${getSafeImageUrl(img)}" />`).join('')}</div>`;
-       }
-
-       tableHtml += `
-       <tr>
-          <td style="text-align: center;">${formatDateIndoShort(lb.tanggal)}</td>
-          <td>${lb.kegiatan.join(', ')}</td>
-          <td style="text-align: center;">${lb.durasi} Jam</td>
-          <td>${lb.deskripsi}</td>
-          <td style="text-align: center;">${imagesHtml}</td>
-          <td>${formatPemetaan(lb.pemetaanMk)}</td>
-          <td style="text-align: center;">${lb.status}</td>
-          <td></td> 
-       </tr>`;
-    });
-    
-    tableHtml += '</tbody></table>';
-    printWindow.document.write(tableHtml);
-    
-    printWindow.document.write('<div class="page-break"></div>');
-    
-    printWindow.document.write(`<h2>Rekapitulasi Progres Rekognisi SKS</h2>`);
-    printWindow.document.write(`
-      <p style="font-size: 12px; margin-bottom: 10px;">
-        <strong>Nama:</strong> ${profile.nama || '-'}   |   
-        <strong>NIM:</strong> ${profile.nim || '-'}
-      </p>
-    `);
-
-    let rekapHtml = `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th width="80">Kode MK</th>
-            <th>Nama MK</th>
-            <th width="60">SKS</th>
-            <th width="120">Jumlah Logbook</th>
-            <th width="200">Persentase Capaian (1 SKS = 45 Jam)</th>
-          </tr>
-        </thead>
-        <tbody>
-    `;
-
-    if (mkProgress.length > 0) {
-      mkProgress.forEach(mk => {
-        rekapHtml += `
-          <tr>
-            <td style="text-align: center;">${mk.kode}</td>
-            <td>${mk.nama}</td>
-            <td style="text-align: center;">${mk.sks}</td>
-            <td style="text-align: center;">${mk.jumlahLogbook} Aktivitas</td>
-            <td style="text-align: center;">
-              <strong>${mk.percentage}%</strong> <br/>
-              <span style="font-size:10px; color:#555;">(${mk.currentHours} dari ${mk.targetHours} Jam)</span>
-            </td>
-          </tr>
-        `;
-      });
-    } else {
-      rekapHtml += `<tr><td colspan="5" style="text-align:center;">Belum ada matakuliah yang ditambahkan.</td></tr>`;
+  const exportToPDF = async () => {
+    if (filteredData.length === 0) {
+      showToast && showToast('Tidak ada data logbook untuk dicetak ke PDF.', 'error');
+      return;
     }
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
 
-    rekapHtml += `</tbody></table>`;
-    printWindow.document.write(rekapHtml);
+    try {
+      let tableHtml = '<table class="data-table"><thead><tr><th width="70">Tanggal</th><th width="120">Kegiatan</th><th width="50">Durasi</th><th>Deskripsi</th><th width="100">Dokumentasi</th><th width="120">Pemetaan Matkul</th><th width="80">Status</th><th width="80">Paraf Mentor</th></tr></thead><tbody>';
 
-    printWindow.document.write(`
-      <div class="footer-signature clearfix">
-        <div class="signature-box">
-          <p style="margin: 0;">Mengetahui DPL,</p>
-          <div class="signature-space"></div>
-          <p style="margin: 0; font-weight: bold; text-decoration: underline;">${profile.dplNama || '________________________'}</p>
-          <p style="margin: 0;">NUPTK. ${profile.dplNuptk || '-'}</p>
-        </div>
-      </div>
-    `);
+      filteredData.forEach(lb => {
+        let imagesHtml = '-';
+        if (lb.foto && lb.foto.length > 0) {
+          imagesHtml = `<div class="doc-images">${lb.foto.map(img => `<img src="${escapeHtml(getSafeImageUrl(img))}" />`).join('')}</div>`;
+        }
 
-    printWindow.document.write('</body></html>');
-    printWindow.document.close();
-    printWindow.focus();
-
-    const imgs = printWindow.document.images;
-    const imgPromises = Array.from(imgs).map(img => {
-      if (img.complete) return Promise.resolve();
-      return new Promise(resolve => {
-        img.onload = resolve;
-        img.onerror = resolve;
+        tableHtml += `
+        <tr>
+          <td style="text-align: center;">${escapeHtml(formatDateIndoShort(lb.tanggal))}</td>
+          <td>${escapeHtml((lb.kegiatan || []).join(', '))}</td>
+          <td style="text-align: center;">${escapeHtml(lb.durasi)} Jam</td>
+          <td>${escapeHtml(lb.deskripsi)}</td>
+          <td style="text-align: center;">${imagesHtml}</td>
+          <td>${escapeHtml(formatPemetaan(lb.pemetaanMk))}</td>
+          <td style="text-align: center;">${escapeHtml(lb.status)}</td>
+          <td></td>
+        </tr>`;
       });
-    });
+      tableHtml += '</tbody></table>';
 
-    Promise.all(imgPromises).then(() => {
-      printWindow.print();
-    });
+      let rekapHtml = `
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th width="80">Kode MK</th>
+              <th>Nama MK</th>
+              <th width="60">SKS</th>
+              <th width="120">Jumlah Logbook</th>
+              <th width="200">Persentase Capaian (1 SKS = 45 Jam)</th>
+            </tr>
+          </thead>
+          <tbody>
+      `;
+
+      if (mkProgress.length > 0) {
+        mkProgress.forEach(mk => {
+          rekapHtml += `
+            <tr>
+              <td style="text-align: center;">${escapeHtml(mk.kode)}</td>
+              <td>${escapeHtml(mk.nama)}</td>
+              <td style="text-align: center;">${escapeHtml(mk.sks)}</td>
+              <td style="text-align: center;">${escapeHtml(mk.jumlahLogbook)} Aktivitas</td>
+              <td style="text-align: center;">
+                <strong>${escapeHtml(mk.percentage)}%</strong> <br/>
+                <span style="font-size:10px; color:#555;">(${escapeHtml(mk.currentHours)} dari ${escapeHtml(mk.targetHours)} Jam)</span>
+              </td>
+            </tr>
+          `;
+        });
+      } else {
+        rekapHtml += `<tr><td colspan="5" style="text-align:center;">Belum ada matakuliah yang ditambahkan.</td></tr>`;
+      }
+      rekapHtml += `</tbody></table>`;
+
+      const fullHtml = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Export PDF Logbook - ${escapeHtml(profile.nama || 'Mahasiswa')}</title>
+  <style>
+    @page { size: landscape; margin: 15mm; }
+    body { font-family: Arial, sans-serif; padding: 0; font-size: 11px; color: #000; }
+    h2 { text-align: center; margin-bottom: 20px; font-size: 16px; text-transform: uppercase; }
+    .header-table { width: 100%; margin-bottom: 20px; border: none; }
+    .header-table td { padding: 3px 10px 3px 0; border: none; vertical-align: top; font-size: 12px; }
+    .data-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    .data-table tr { break-inside: avoid; page-break-inside: avoid; }
+    .data-table th, .data-table td { border: 1px solid #000; padding: 8px; text-align: left; vertical-align: top; }
+    .data-table th { background-color: #f2f2f2; font-weight: bold; text-align: center; }
+    .doc-images { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+    .doc-images img { width: 60px; height: 60px; object-fit: cover; border: 1px solid #ddd; border-radius: 4px; }
+    .footer-signature { width: 100%; margin-top: 40px; break-inside: avoid; page-break-inside: avoid; }
+    .signature-box { float: right; text-align: left; width: 250px; font-size: 12px; }
+    .signature-space { height: 70px; }
+    .page-break { page-break-before: always; margin-top: 20px; }
+    .clearfix::after { content: ""; clear: both; display: table; }
+  </style>
+</head>
+<body>
+  <h2>Logbook Pelaksanaan Kampus Berdampak</h2>
+  <table class="header-table">
+    <tr><td width="130"><strong>Nama Mahasiswa</strong></td><td width="10">:</td><td>${escapeHtml(profile.nama || '-')}</td></tr>
+    <tr><td><strong>NIM</strong></td><td>:</td><td>${escapeHtml(profile.nim || '-')}</td></tr>
+    <tr><td><strong>Prodi</strong></td><td>:</td><td>${escapeHtml(profile.prodi || '-')}</td></tr>
+    <tr><td><strong>Nama Mentor</strong></td><td>:</td><td>${escapeHtml(profile.mentorNama || '-')}</td></tr>
+    <tr><td><strong>Nama DPL</strong></td><td>:</td><td>${escapeHtml(profile.dplNama || '-')}</td></tr>
+    <tr><td><strong>Mitra Penugasan</strong></td><td>:</td><td>${escapeHtml(profile.mitra || '-')}</td></tr>
+  </table>
+  ${tableHtml}
+  <div class="page-break"></div>
+  <h2>Rekapitulasi Progres Rekognisi SKS</h2>
+  <p style="font-size: 12px; margin-bottom: 10px;">
+    <strong>Nama:</strong> ${escapeHtml(profile.nama || '-')} &nbsp;|&nbsp;
+    <strong>NIM:</strong> ${escapeHtml(profile.nim || '-')}
+  </p>
+  ${rekapHtml}
+  <div class="footer-signature clearfix">
+    <div class="signature-box">
+      <p style="margin: 0;">Mengetahui DPL,</p>
+      <div class="signature-space"></div>
+      <p style="margin: 0; font-weight: bold; text-decoration: underline;">${escapeHtml(profile.dplNama || '________________________')}</p>
+      <p style="margin: 0;">NUPTK. ${escapeHtml(profile.dplNuptk || '-')}</p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+      // Gunakan hidden iframe agar tidak terblokir pop-up blocker di HP/Desktop
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(iframe);
+
+      const cleanupIframe = () => {
+        if (iframe.parentNode) {
+          iframe.parentNode.removeChild(iframe);
+        }
+      };
+
+      const doc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!doc || !iframe.contentWindow) {
+        cleanupIframe();
+        const printWindow = window.open('', '', 'height=800,width=1200');
+        if (!printWindow) {
+          showToast && showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak PDF.', 'error');
+          return;
+        }
+        printWindow.document.write(fullHtml);
+        printWindow.document.close();
+        printWindow.focus();
+        const imgs = Array.from(printWindow.document.images);
+        const imgPromises = imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; }));
+        await Promise.race([Promise.all(imgPromises), new Promise(r => setTimeout(r, 5000))]);
+        printWindow.print();
+        return;
+      }
+
+      doc.open();
+      doc.write(fullHtml);
+      doc.close();
+
+      const imgs = Array.from(doc.images);
+      const imgPromises = imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; }));
+      await Promise.race([Promise.all(imgPromises), new Promise(r => setTimeout(r, 5000))]);
+
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(cleanupIframe, 60000);
+    } catch (err) {
+      console.error('Gagal export PDF:', err);
+      showToast && showToast('Gagal menyiapkan tampilan cetak PDF.', 'error');
+    } finally {
+      setIsExportingPdf(false);
+    }
   };
 
   return (
@@ -3204,15 +3253,15 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
               <input 
                 type="text" 
                 placeholder="Cari kegiatan atau deskripsi..." 
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none"
                 value={searchTerm}
                 onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               />
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-xs font-bold text-slate-500 dark:text-slate-400">Show:</label>
+              <label className="text-xs font-bold text-slate-600 dark:text-slate-300">Show:</label>
               <select 
-                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-2 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+                className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-2 py-2 text-sm font-medium text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500"
                 value={entriesPerPage}
                 onChange={e => {
                   setEntriesPerPage(e.target.value === 'all' ? 'all' : Number(e.target.value));
@@ -3250,11 +3299,24 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
           </div>
 
           <div className="flex gap-2">
-            <button onClick={exportToCSV} className="flex-1 flex justify-center items-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 py-2 rounded-xl text-xs font-bold transition-colors">
-              <Download className="w-4 h-4"/> Excel (CSV)
+            <button
+              onClick={exportToCSV}
+              disabled={filteredData.length === 0}
+              className="flex-1 flex justify-center items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 py-2.5 px-3 rounded-xl text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Excel (CSV){filteredData.length > 0 ? ` (${filteredData.length})` : ''}</span>
             </button>
-            <button onClick={exportToPDF} className="flex-1 flex justify-center items-center gap-2 bg-rose-50 hover:bg-rose-100 text-rose-700 py-2 rounded-xl text-xs font-bold transition-colors">
-              <Printer className="w-4 h-4"/> PDF
+            <button
+              onClick={exportToPDF}
+              disabled={filteredData.length === 0 || isExportingPdf}
+              className="flex-1 flex justify-center items-center gap-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 py-2.5 px-3 rounded-xl text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isExportingPdf ? (
+                <><ButtonSpinner className="w-4 h-4 shrink-0" /> <span>Menyiapkan PDF...</span></>
+              ) : (
+                <><Printer className="w-4 h-4 shrink-0" /> <span>PDF{filteredData.length > 0 ? ` (${filteredData.length})` : ''}</span></>
+              )}
             </button>
           </div>
         </div>
@@ -3425,14 +3487,14 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
               <button 
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
-                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold disabled:opacity-50"
+                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
               >
                 Prev
               </button>
               <button 
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
-                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold disabled:opacity-50"
+                className="px-3 py-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
               >
                 Next
               </button>
