@@ -2113,12 +2113,13 @@ const matchesLogbookStatusFilter = (lb, filterId) => {
 };
 
 // 4. Dashboard View
-const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, localDraftsList: localDraftsProp, onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, onRefresh, themeMode, onToggleTheme }) => {
+const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, localDraftsList: localDraftsProp, timelineList = [], onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, onRefresh, themeMode, onToggleTheme }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [isReminding, setIsReminding] = useState(false);
   const [logbookFilter, setLogbookFilter] = useState('semua');
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
+  const [showAllTimeline, setShowAllTimeline] = useState(false);
 
   // Menghitung semua jam asalkan statusnya BUKAN 'Draf'
   const mkProgress = useMemo(() => {
@@ -2246,6 +2247,37 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
     [logbooks]
   );
 
+  const timelineItems = useMemo(() => {
+    const todayStr = getWitaDateString();
+    const todayMs = Date.parse(todayStr);
+    const sorted = [...(timelineList || [])].sort((a, b) => {
+      const aMulai = a.tanggalMulai || '9999-12-31';
+      const bMulai = b.tanggalMulai || '9999-12-31';
+      if (aMulai !== bMulai) return aMulai.localeCompare(bMulai);
+      const aSelesai = a.tanggalSelesai || aMulai;
+      const bSelesai = b.tanggalSelesai || bMulai;
+      return aSelesai.localeCompare(bSelesai);
+    });
+    return sorted.map((item) => {
+      const start = item.tanggalMulai || '';
+      const end = item.tanggalSelesai || start;
+      const isPast = Boolean(end && todayStr > end);
+      const isActive = Boolean(start && todayStr >= start && (!end || todayStr <= end));
+      const daysUntilStart = start && !isPast && !isActive ? Math.round((Date.parse(start) - todayMs) / 86400000) : null;
+      const daysLeft = isActive && end ? Math.max(0, Math.round((Date.parse(end) - todayMs) / 86400000)) : null;
+      return { ...item, isPast, isActive, daysUntilStart, daysLeft };
+    });
+  }, [timelineList]);
+
+  const visibleTimeline = useMemo(() => {
+    if (showAllTimeline || timelineItems.length <= 4) return timelineItems;
+    const pastItems = timelineItems.filter(i => i.isPast);
+    const currentOrFuture = timelineItems.filter(i => !i.isPast);
+    const lastPast = pastItems.length > 0 ? [pastItems[pastItems.length - 1]] : [];
+    const combined = [...lastPast, ...currentOrFuture].slice(0, 4);
+    return combined.length > 0 ? combined : timelineItems.slice(-3);
+  }, [timelineItems, showAllTimeline]);
+
   const handleEditClick = (lb) => {
     if (lb?.status === 'Disetujui') {
       const ok = window.confirm('Logbook ini sudah berstatus Disetujui. Jika diubah, status persetujuan perlu ditinjau ulang oleh Reviewer. Lanjutkan edit?');
@@ -2367,8 +2399,101 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           </div>
         )}
 
-        <div className="lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
-          <div className="lg:col-span-5">
+        <div className="flex flex-col lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
+          {visibleTimeline.length > 0 && (
+            <div className="lg:col-start-6 lg:col-span-7 lg:row-start-1 mb-6 lg:mb-0">
+              <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <h2 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <Calendar className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500 shrink-0" />
+                    Timeline Kegiatan
+                  </h2>
+                  {timelineItems.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllTimeline(v => !v)}
+                      className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 px-3 py-1.5 rounded-xl transition-colors shrink-0"
+                    >
+                      {showAllTimeline ? 'Ringkas' : `Lihat Semua (${timelineItems.length})`}
+                    </button>
+                  )}
+                </div>
+
+                <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-[9px] before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
+                  {visibleTimeline.map((item) => {
+                    const dateLabel = item.tanggalMulai && item.tanggalSelesai && item.tanggalSelesai !== item.tanggalMulai
+                      ? `${formatDateIndoShort(item.tanggalMulai)} – ${formatDateIndoShort(item.tanggalSelesai)}`
+                      : (item.tanggalMulai ? formatDateIndoShort(item.tanggalMulai) : 'Pengumuman');
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`relative p-3.5 rounded-2xl border transition-all ${
+                          item.isPast
+                            ? 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-100 dark:border-slate-700/60 opacity-60'
+                            : item.isActive
+                              ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/60 shadow-sm'
+                              : 'bg-slate-50 dark:bg-slate-900/80 border-slate-100 dark:border-slate-700'
+                        }`}
+                      >
+                        {item.isPast ? (
+                          <span className="absolute -left-[24px] top-4 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-sm">
+                            <CheckCircle className="w-2.5 h-2.5" />
+                          </span>
+                        ) : item.isActive ? (
+                          <span className="absolute -left-[23px] top-4 w-3.5 h-3.5 rounded-full bg-indigo-600 border-2 border-white dark:border-slate-800 ring-4 ring-indigo-500/20" />
+                        ) : (
+                          <span className="absolute -left-[22px] top-4 w-3 h-3 rounded-full bg-white dark:bg-slate-800 border-2 border-slate-400 dark:border-slate-500" />
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                          <span className={`text-[10px] font-bold ${item.isPast ? 'text-slate-400 dark:text-slate-500' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                            {dateLabel}
+                          </span>
+                          {item.isActive && (
+                            <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                              Berlangsung{item.daysLeft !== null ? (item.daysLeft === 0 ? ' • Hari terakhir' : ` • ${item.daysLeft} hari lagi`) : ''}
+                            </span>
+                          )}
+                          {item.isPast && (
+                            <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                              Selesai
+                            </span>
+                          )}
+                          {!item.isPast && !item.isActive && item.daysUntilStart !== null && item.daysUntilStart <= 7 && (
+                            <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                              H-{item.daysUntilStart}
+                            </span>
+                          )}
+                          {item.kategori === 'penting' && !item.isPast && (
+                            <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">
+                              Penting
+                            </span>
+                          )}
+                          {item.kategori === 'pengingat' && !item.isPast && (
+                            <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                              Pengingat
+                            </span>
+                          )}
+                        </div>
+
+                        <p className={`text-sm font-bold leading-snug ${item.isPast ? 'text-slate-600 dark:text-slate-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                          {item.judul}
+                        </p>
+                        {item.deskripsi && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            {item.deskripsi}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="lg:col-start-1 lg:col-span-5 lg:row-start-1 lg:row-span-2">
         <div className="flex justify-between items-center mb-4 mt-2">
           <h2 className="text-lg font-extrabold text-slate-800 dark:text-slate-100">Progres Rekognisi</h2>
           <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-1 rounded-lg uppercase tracking-wide">1 SKS = 45 Jam</span>
@@ -2461,7 +2586,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         </div>
           </div>
 
-          <div className="lg:col-span-7">
+          <div className={`lg:col-start-6 lg:col-span-7 ${visibleTimeline.length > 0 ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
         {localDraftsProp && localDraftsProp.length > 0 && (
           <div className="mb-8">
             <div className="flex justify-between items-center mb-4">
@@ -4244,6 +4369,7 @@ export default function App() {
   const [laporanAkhir, setLaporanAkhir] = useState(null);
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const [masterData, setMasterData] = useState(null);
+  const [timelineList, setTimelineList] = useState([]);
   const [programSuggestions, setProgramSuggestions] = useState(null);
   const [isLoadingDashboardData, setIsLoadingDashboardData] = useState(false);
   // Loading per-section: profil tidak lagi menunggu logbook/laporan untuk
@@ -4283,6 +4409,9 @@ export default function App() {
     api.getMasterData({ onCacheHit: setMasterData })
       .then(setMasterData)
       .catch(() => {}); // gagal refresh tidak fatal -- fallback hardcode tetap ada di component
+    api.getTimeline({ onCacheHit: setTimelineList })
+      .then((rows) => setTimelineList(Array.isArray(rows) ? rows : []))
+      .catch(() => {});
   }, []);
 
   // Saran Nama Program & Nama Mitra (datalist) untuk ProfileSetupView --
@@ -4683,6 +4812,7 @@ export default function App() {
             isLogbooksLoading={isLogbooksLoading}
             isLaporanLoading={isLaporanLoading}
             localDraftsList={localDraftsList}
+            timelineList={timelineList}
             onNewLogbook={() => { setEditingLogbook(null); setView('logbookForm'); }} 
             onEditLogbook={(lb) => { setEditingLogbook(lb); setView('logbookForm'); }} 
             onEditLocalDraft={(draft) => { setEditingLogbook(draft); setView('logbookForm'); }}

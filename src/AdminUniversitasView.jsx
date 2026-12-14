@@ -4,7 +4,7 @@ import {
   Loader2, Filter, ChevronDown, ChevronLeft, ChevronRight, TrendingUp,
   MapPin, GraduationCap, X, FileWarning, LogOut, LayoutDashboard,
   Building2, BookOpen, KeyRound, Plus, Trash2, Pencil, Copy, Check,
-  Eye, EyeOff, RefreshCw, Mail, Sun, Moon, Menu
+  Eye, EyeOff, RefreshCw, Mail, Sun, Moon, Menu, Calendar
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 
@@ -1281,6 +1281,7 @@ const MasterDataTab = ({ token, showToast }) => {
   const [fakultasList, setFakultasList] = useState([]);
   const [prodiList, setProdiList] = useState([]);
   const [tahunAjaranList, setTahunAjaranList] = useState([]);
+  const [timelineList, setTimelineList] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [subTab, setSubTab] = useState('fakultas');
 
@@ -1288,6 +1289,8 @@ const MasterDataTab = ({ token, showToast }) => {
   const [newProdiNama, setNewProdiNama] = useState('');
   const [newProdiFakultas, setNewProdiFakultas] = useState('');
   const [newTahunAjaran, setNewTahunAjaran] = useState('');
+  const [tlForm, setTlForm] = useState({ id: '', judul: '', deskripsi: '', tanggalMulai: '', tanggalSelesai: '', kategori: 'agenda', aktif: true });
+  const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [editingFakultas, setEditingFakultas] = useState(null);
   const [editingProdi, setEditingProdi] = useState(null);
@@ -1295,17 +1298,19 @@ const MasterDataTab = ({ token, showToast }) => {
   const load = useCallback(async () => {
     setIsLoading(true);
     try {
-      const master = await api.getMasterData();
-      setFakultasList(master.fakultas || []); // catatan: getMasterData lama hanya kembalikan nama string; lihat kontrak di bawah utk versi ID+nama
+      const [master, meta, tlRows] = await Promise.all([
+        api.getMasterData(),
+        api.getSuperAdminMeta(token, {
+          onCacheHit: (cached) => setTahunAjaranList(cached.tahunAjaranList || []),
+        }),
+        api.superAdminGetTimelineList(token, {
+          onCacheHit: (cached) => setTimelineList(cached || []),
+        }).catch(() => []),
+      ]);
+      setFakultasList(master.fakultas || []);
       setProdiList(master.prodi || []);
-      // getSuperAdminMeta (BUKAN getSuperAdminData) -- cuma butuh daftar
-      // Tahun Ajaran di sini, tidak perlu menarik seluruh mahasiswa
-      // se-universitas hanya untuk itu. Di-cache 24 jam -- tampil instan
-      // begitu tab ini pernah dibuka sebelumnya.
-      const meta = await api.getSuperAdminMeta(token, {
-        onCacheHit: (cached) => setTahunAjaranList(cached.tahunAjaranList || []),
-      });
       setTahunAjaranList(meta.tahunAjaranList || []);
+      setTimelineList(Array.isArray(tlRows) ? tlRows : []);
     } catch (err) {
       showToast(err.message || 'Gagal memuat master data.', 'error');
     } finally {
@@ -1384,6 +1389,83 @@ const MasterDataTab = ({ token, showToast }) => {
     } catch (err) { showToast(err.message || 'Gagal menghapus.', 'error'); } finally { setBusyId(null); }
   };
 
+  const resetTlForm = () => setTlForm({ id: '', judul: '', deskripsi: '', tanggalMulai: '', tanggalSelesai: '', kategori: 'agenda', aktif: true });
+
+  const handleSaveTimeline = async () => {
+    if (!tlForm.judul.trim()) {
+      showToast('Judul timeline wajib diisi.', 'error');
+      return;
+    }
+    if (tlForm.tanggalMulai && tlForm.tanggalSelesai && tlForm.tanggalSelesai < tlForm.tanggalMulai) {
+      showToast('Tanggal selesai tidak boleh lebih awal dari tanggal mulai.', 'error');
+      return;
+    }
+    setIsSavingTimeline(true);
+    try {
+      await api.superAdminSaveTimeline(token, {
+        id: tlForm.id || undefined,
+        judul: tlForm.judul.trim(),
+        deskripsi: tlForm.deskripsi.trim(),
+        tanggalMulai: tlForm.tanggalMulai || null,
+        tanggalSelesai: tlForm.tanggalSelesai || null,
+        kategori: tlForm.kategori,
+        aktif: tlForm.aktif,
+      });
+      showToast(tlForm.id ? 'Timeline diperbarui.' : 'Timeline ditambahkan.');
+      resetTlForm();
+      api.clearAdminCache('superAdminTimeline_');
+      load();
+    } catch (err) {
+      showToast(err.message || 'Gagal menyimpan timeline.', 'error');
+    } finally {
+      setIsSavingTimeline(false);
+    }
+  };
+
+  const handleToggleTimelineAktif = async (item) => {
+    setBusyId(item.id);
+    try {
+      await api.superAdminSaveTimeline(token, {
+        ...item,
+        aktif: !item.aktif,
+      });
+      showToast(item.aktif ? 'Timeline disembunyikan dari mahasiswa.' : 'Timeline ditampilkan ke mahasiswa.');
+      api.clearAdminCache('superAdminTimeline_');
+      load();
+    } catch (err) {
+      showToast(err.message || 'Gagal mengubah status timeline.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteTimeline = async (id) => {
+    if (!window.confirm('Hapus item timeline ini?')) return;
+    setBusyId(id);
+    try {
+      await api.superAdminDeleteTimeline(token, id);
+      if (tlForm.id === id) resetTlForm();
+      showToast('Timeline dihapus.');
+      api.clearAdminCache('superAdminTimeline_');
+      load();
+    } catch (err) {
+      showToast(err.message || 'Gagal menghapus timeline.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const sortedTimelineList = useMemo(() => {
+    return [...timelineList].sort((a, b) => {
+      const aMulai = a.tanggalMulai || '9999-12-31';
+      const bMulai = b.tanggalMulai || '9999-12-31';
+      if (aMulai !== bMulai) return aMulai.localeCompare(bMulai);
+      const aSelesai = a.tanggalSelesai || aMulai;
+      const bSelesai = b.tanggalSelesai || bMulai;
+      return aSelesai.localeCompare(bSelesai);
+    });
+  }, [timelineList]);
+
   // Spinner PENUH cuma untuk load pertama kali (belum ada data sama
   // sekali) -- saat refresh manual (data lama masih ada), JANGAN
   // blank-kan seluruh tab, cukup ikon spinner kecil di tombol refresh
@@ -1395,16 +1477,21 @@ const MasterDataTab = ({ token, showToast }) => {
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-1 flex gap-1 border border-slate-100 dark:border-slate-700 flex-1 min-w-0">
-          {[['fakultas', 'Fakultas', Building2], ['prodi', 'Program Studi', GraduationCap], ['tahunajaran', 'Tahun Ajaran', BookOpen]].map(([key, label, Icon]) => (
+        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-1 grid grid-cols-2 sm:flex gap-1 border border-slate-100 dark:border-slate-700 flex-1 min-w-0">
+          {[
+            ['fakultas', 'Fakultas', Building2],
+            ['prodi', 'Program Studi', GraduationCap],
+            ['tahunajaran', 'Tahun Ajaran', BookOpen],
+            ['timeline', 'Timeline', Calendar],
+          ].map(([key, label, Icon]) => (
             <button key={key} onClick={() => setSubTab(key)}
-              className={`flex-1 py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 min-w-0 ${subTab === key ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}>
+              className={`sm:flex-1 py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 min-w-0 ${subTab === key ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}>
               <Icon className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{label}</span>
             </button>
           ))}
         </div>
-        <button onClick={load} disabled={isLoading} title="Muat ulang data terbaru"
-          className="p-2.5 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm text-slate-600 dark:text-slate-300 rounded-2xl disabled:opacity-50 shrink-0">
+        <button onClick={() => { api.clearAdminCache('superAdminTimeline_'); api.clearAdminCache('superAdminMeta_'); load(); }} disabled={isLoading} title="Muat ulang data terbaru"
+          className="p-2.5 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm text-slate-600 dark:text-slate-300 rounded-2xl disabled:opacity-50 shrink-0 self-start sm:self-auto">
           {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
         </button>
       </div>
@@ -1497,6 +1584,175 @@ const MasterDataTab = ({ token, showToast }) => {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'timeline' && (
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                {tlForm.id ? 'Edit Agenda Timeline' : 'Tambah Agenda Timeline'}
+              </h3>
+              {tlForm.id && (
+                <button type="button" onClick={resetTlForm} className="text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+                  Batal Edit
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Judul Agenda / Pengumuman</label>
+                <input
+                  value={tlForm.judul}
+                  onChange={e => setTlForm(f => ({ ...f, judul: e.target.value }))}
+                  placeholder="Cth: Periode Pengisian Logbook Harian"
+                  className="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Tanggal Mulai</label>
+                <input
+                  type="date"
+                  value={tlForm.tanggalMulai}
+                  onChange={e => setTlForm(f => ({ ...f, tanggalMulai: e.target.value }))}
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Tanggal Selesai (Opsional untuk rentang)</label>
+                <input
+                  type="date"
+                  value={tlForm.tanggalSelesai}
+                  min={tlForm.tanggalMulai || undefined}
+                  onChange={e => setTlForm(f => ({ ...f, tanggalSelesai: e.target.value }))}
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Kategori</label>
+                <select
+                  value={tlForm.kategori}
+                  onChange={e => setTlForm(f => ({ ...f, kategori: e.target.value }))}
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm font-medium text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="agenda">Agenda Reguler</option>
+                  <option value="pengingat">Pengingat</option>
+                  <option value="penting">Penting / Deadline</option>
+                </select>
+              </div>
+
+              <div className="flex items-end">
+                <label className="flex items-center gap-2.5 cursor-pointer bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-3.5 py-2.5 w-full">
+                  <input
+                    type="checkbox"
+                    checked={tlForm.aktif}
+                    onChange={e => setTlForm(f => ({ ...f, aktif: e.target.checked }))}
+                    className="w-4 h-4 accent-indigo-600 rounded"
+                  />
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Tampilkan di Mahasiswa</span>
+                </label>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Keterangan Singkat (Opsional)</label>
+                <textarea
+                  rows={2}
+                  value={tlForm.deskripsi}
+                  onChange={e => setTlForm(f => ({ ...f, deskripsi: e.target.value }))}
+                  placeholder="Jelaskan singkat apa yang perlu dilakukan mahasiswa..."
+                  className="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveTimeline}
+              disabled={isSavingTimeline}
+              className="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+            >
+              {isSavingTimeline ? <ButtonSpinner /> : <Plus className="w-4 h-4" />}
+              {tlForm.id ? 'Simpan Perubahan' : 'Tambah ke Timeline'}
+            </button>
+          </div>
+
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                Urutan Timeline Otomatis ({sortedTimelineList.length})
+              </h3>
+              <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">Urut kronologis</span>
+            </div>
+
+            {sortedTimelineList.length === 0 ? (
+              <p className="text-center text-xs text-slate-400 dark:text-slate-500 py-8">
+                Belum ada agenda timeline. Tambahkan di form atas (pastikan SQL <code className="font-mono">timeline_sql.sql</code> sudah dijalankan di Supabase).
+              </p>
+            ) : (
+              <div className="relative pl-5 space-y-3 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
+                {sortedTimelineList.map((item) => {
+                  const todayStr = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+                  const endRef = item.tanggalSelesai || item.tanggalMulai;
+                  const isPast = Boolean(endRef && todayStr > endRef);
+                  const isActive = Boolean(item.tanggalMulai && todayStr >= item.tanggalMulai && (!endRef || todayStr <= endRef));
+                  const dateLabel = item.tanggalMulai && item.tanggalSelesai && item.tanggalSelesai !== item.tanggalMulai
+                    ? `${formatDateIndoShort(item.tanggalMulai)} – ${formatDateIndoShort(item.tanggalSelesai)}`
+                    : (item.tanggalMulai ? formatDateIndoShort(item.tanggalMulai) : 'Pengumuman Umum');
+
+                  return (
+                    <div key={item.id} className={`relative p-3.5 rounded-xl border transition-all ${!item.aktif || isPast ? 'bg-slate-50/70 dark:bg-slate-900/60 border-slate-200/70 dark:border-slate-700/60 opacity-65' : isActive ? 'bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/60' : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700'}`}>
+                      <span className={`absolute -left-[21px] top-4 w-3 h-3 rounded-full border-2 ${isPast ? 'bg-emerald-500 border-emerald-500' : isActive ? 'bg-indigo-600 border-indigo-200 ring-4 ring-indigo-500/20' : 'bg-white dark:bg-slate-800 border-slate-400 dark:border-slate-500'}`} />
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">{dateLabel}</span>
+                            {isActive && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">Berlangsung</span>}
+                            {isPast && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">Selesai</span>}
+                            {item.kategori === 'penting' && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">Penting</span>}
+                            {!item.aktif && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">Disembunyikan</span>}
+                          </div>
+                          <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{item.judul}</p>
+                          {item.deskripsi && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.deskripsi}</p>}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTimelineAktif(item)}
+                            disabled={busyId === item.id}
+                            className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-[10px] font-bold text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50"
+                          >
+                            {item.aktif ? 'Sembunyikan' : 'Tampilkan'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setTlForm({ ...item })}
+                            className="p-1.5 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-lg"
+                            title="Edit"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTimeline(item.id)}
+                            disabled={busyId === item.id}
+                            className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg disabled:opacity-50"
+                            title="Hapus"
+                          >
+                            {busyId === item.id ? <ButtonSpinner /> : <Trash2 className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

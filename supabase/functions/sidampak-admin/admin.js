@@ -1050,6 +1050,84 @@ async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewer
     if (!updated) throw new AdminError(`Mahasiswa dengan NIM "${nim}" tidak ditemukan.`, "NOT_FOUND");
     return { nim: updated.NIM };
   }
+  if (action === "superAdminGetTimelineList") {
+    const rows = result(
+      await db
+        .from("TimelineKegiatan")
+        .select("ID,Judul,Deskripsi,TanggalMulai,TanggalSelesai,Kategori,Aktif,DibuatPada,DiperbaruiPada")
+        .order("TanggalMulai", { ascending: true, nullsFirst: false })
+        .order("TanggalSelesai", { ascending: true, nullsFirst: false })
+        .order("DibuatPada", { ascending: true }),
+    );
+    return (rows || []).map((r) => ({
+      id: r.ID,
+      judul: r.Judul || "",
+      deskripsi: r.Deskripsi || "",
+      tanggalMulai: r.TanggalMulai || "",
+      tanggalSelesai: r.TanggalSelesai || "",
+      kategori: r.Kategori || "agenda",
+      aktif: r.Aktif !== false,
+    }));
+  }
+  if (action === "superAdminSaveTimeline") {
+    const id = body.id ? String(body.id).trim() : "";
+    const judul = body.judul ? String(body.judul).trim() : "";
+    const deskripsi = body.deskripsi ? String(body.deskripsi).trim() : "";
+    const tanggalMulai = body.tanggalMulai ? String(body.tanggalMulai).trim() : null;
+    const tanggalSelesai = body.tanggalSelesai ? String(body.tanggalSelesai).trim() : null;
+    const kategori = ["agenda", "penting", "pengingat"].includes(body.kategori) ? body.kategori : "agenda";
+    const aktif = body.aktif !== false;
+
+    if (!judul) throw new AdminError("Judul agenda/pengumuman wajib diisi.", "VALIDATION");
+    if (tanggalMulai && tanggalSelesai && tanggalSelesai < tanggalMulai) {
+      throw new AdminError("Tanggal selesai tidak boleh lebih awal dari tanggal mulai.", "VALIDATION");
+    }
+    const finalMulai = tanggalMulai || tanggalSelesai || null;
+    const finalSelesai = tanggalMulai && tanggalSelesai ? tanggalSelesai : null;
+
+    if (id) {
+      const updated = result(
+        await db
+          .from("TimelineKegiatan")
+          .update({
+            Judul: judul,
+            Deskripsi: deskripsi,
+            TanggalMulai: finalMulai,
+            TanggalSelesai: finalSelesai,
+            Kategori: kategori,
+            Aktif: aktif,
+            DiperbaruiPada: now,
+          })
+          .eq("ID", id)
+          .select("ID")
+          .maybeSingle(),
+      );
+      if (!updated) throw new AdminError("Item timeline tidak ditemukan.", "NOT_FOUND");
+      return { id: updated.ID };
+    }
+
+    const newId = `TML_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    result(
+      await db.from("TimelineKegiatan").insert({
+        ID: newId,
+        Judul: judul,
+        Deskripsi: deskripsi,
+        TanggalMulai: finalMulai,
+        TanggalSelesai: finalSelesai,
+        Kategori: kategori,
+        Aktif: aktif,
+        DibuatPada: now,
+        DiperbaruiPada: now,
+      }),
+    );
+    return { id: newId };
+  }
+  if (action === "superAdminDeleteTimeline") {
+    if (!body.id) throw new AdminError("ID timeline wajib diisi.", "VALIDATION");
+    const deleted = result(await db.from("TimelineKegiatan").delete().eq("ID", body.id).select("ID"));
+    if (!deleted || deleted.length === 0) throw new AdminError("Item timeline tidak ditemukan.", "NOT_FOUND");
+    return null;
+  }
 }
 
 export function createAdminHandler(db, secret, supabaseUrl, anonKey, reviewerSecret) {
@@ -1158,6 +1236,9 @@ export function createAdminHandler(db, secret, supabaseUrl, anonKey, reviewerSec
         case "superAdminUpdateDosen":
         case "superAdminResetMahasiswaPassword":
         case "superAdminSetMahasiswaPassword":
+        case "superAdminGetTimelineList":
+        case "superAdminSaveTimeline":
+        case "superAdminDeleteTimeline":
           data = await handleSuperAdminUpdateEntities(db, key, body, body.action, getReviewerKey);
           break;
         default:

@@ -386,6 +386,30 @@ export const api = {
     return result;
   },
 
+  // --- TIMELINE KEGIATAN (Mahasiswa: baca langsung ke Supabase, cache 15 menit) ---
+  getTimeline: (opts = {}) =>
+    swr('timelineKegiatan', async () => {
+      const { data, error } = await supabase
+        .from('TimelineKegiatan')
+        .select('ID,Judul,Deskripsi,TanggalMulai,TanggalSelesai,Kategori,Aktif')
+        .eq('Aktif', true)
+        .order('TanggalMulai', { ascending: true, nullsFirst: false })
+        .order('TanggalSelesai', { ascending: true, nullsFirst: false });
+      if (error) return [];
+      return (data || []).map((r) => ({
+        id: r.ID,
+        judul: r.Judul || '',
+        deskripsi: r.Deskripsi || '',
+        tanggalMulai: r.TanggalMulai || '',
+        tanggalSelesai: r.TanggalSelesai || '',
+        kategori: r.Kategori || 'agenda',
+      }));
+    }, {
+      onCacheHit: opts.onCacheHit,
+      maxAgeMs: 15 * 60 * 1000,
+      skipIfFresh: true,
+    }),
+
   // --- MASTER DATA --- (Fakultas/Prodi/JenisProgram jarang berubah -> cache lama aman)
   //
   // SEKARANG query LANGSUNG ke Supabase (anon key + RLS baca-publik --
@@ -730,6 +754,26 @@ export const api = {
     const result = await adminRequest('superAdminDeleteTahunAjaran', { token, id });
     cacheClearPrefix('superAdminMeta_');
     cacheClearPrefix('superAdminData_');
+    return result;
+  },
+
+  // --- Master Data: Timeline Kegiatan & Pengumuman ---
+  superAdminGetTimelineList: (token, opts = {}) =>
+    swr(`superAdminTimeline_${token}`, () => adminRequest('superAdminGetTimelineList', { token }), {
+      onCacheHit: opts.onCacheHit,
+      maxAgeMs: 5 * 60 * 1000,
+      skipIfFresh: true,
+    }),
+  superAdminSaveTimeline: async (token, payload) => {
+    const result = await adminRequest('superAdminSaveTimeline', { token, ...payload });
+    cacheClearPrefix('superAdminTimeline_');
+    cacheClear('timelineKegiatan');
+    return result;
+  },
+  superAdminDeleteTimeline: async (token, id) => {
+    const result = await adminRequest('superAdminDeleteTimeline', { token, id });
+    cacheClearPrefix('superAdminTimeline_');
+    cacheClear('timelineKegiatan');
     return result;
   },
 
