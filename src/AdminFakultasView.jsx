@@ -1273,7 +1273,10 @@ export default function AdminFakultasView({ adminToken }) {
 
               <div className="flex items-center gap-2 sm:ml-auto">
                 <button
-                  onClick={() => loadData(selectedTahun)}
+                  onClick={() => {
+                    api.clearAdminCache(`adminFakultas_${adminToken}`);
+                    loadData(selectedTahun);
+                  }}
                   disabled={isLoading}
                   title="Muat ulang data terbaru"
                   className="p-2.5 sm:p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 shrink-0"
@@ -1379,7 +1382,10 @@ export default function AdminFakultasView({ adminToken }) {
           scroll balik ke atas dulu. */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-100 dark:border-slate-700 shadow-[0_-10px_30px_-10px_rgba(0,0,0,0.1)] safe-area-bottom">
         <div className="flex items-center gap-2 px-4 py-3">
-          <button onClick={() => loadData(selectedTahun)} disabled={isLoading}
+          <button onClick={() => {
+            api.clearAdminCache(`adminFakultas_${adminToken}`);
+            loadData(selectedTahun);
+          }} disabled={isLoading}
             className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold disabled:opacity-50">
             {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />} Muat Ulang
           </button>

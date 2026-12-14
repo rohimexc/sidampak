@@ -1225,7 +1225,7 @@ const MahasiswaTab = ({ token, showToast }) => {
             </button>
           </div>
           <div className="flex items-center gap-2 sm:ml-auto">
-            <button onClick={loadData} disabled={isLoading} title="Muat ulang data terbaru"
+            <button onClick={() => { api.clearAdminCache('superAdminData_'); loadData(); }} disabled={isLoading} title="Muat ulang data terbaru"
               className="p-2.5 sm:p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 shrink-0">
               {isLoading ? <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" /> : <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
             </button>
@@ -1806,7 +1806,7 @@ const DplManagementTab = ({ token, showToast }) => {
           <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Cari nama atau NUPTK..."
             className="w-full pl-8 pr-3 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
-        <button onClick={load} disabled={isLoading} title="Muat ulang data terbaru"
+        <button onClick={() => { api.clearAdminCache('superAdminDplList_'); load(); }} disabled={isLoading} title="Muat ulang data terbaru"
           className="p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 shrink-0">
           {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
         </button>
@@ -1968,7 +1968,7 @@ const AksesTab = ({ token, showToast }) => {
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
         <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between gap-2">
           <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm shrink-0">Akses Aktif ({filteredList.length})</h3>
-          <button onClick={load} disabled={isLoading} title="Muat ulang data terbaru"
+          <button onClick={() => { api.clearAdminCache('superAdminAkses_'); load(); }} disabled={isLoading} title="Muat ulang data terbaru"
             className="p-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-lg disabled:opacity-50 shrink-0">
             {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
           </button>
@@ -2293,7 +2293,7 @@ const LogbookLaporanTab = ({ token, showToast }) => {
             </select>
             <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-          <button onClick={load} disabled={isLoading} title="Muat ulang data terbaru"
+          <button onClick={() => { api.clearAdminCache('superAdminLogbook_'); api.clearAdminCache('superAdminLaporan_'); load(); }} disabled={isLoading} title="Muat ulang data terbaru"
             className="w-full sm:w-auto p-2.5 lg:p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 flex items-center justify-center gap-1.5 text-xs font-bold lg:ml-auto">
             {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             <span className="lg:hidden">Muat Ulang</span>
@@ -2445,9 +2445,8 @@ export default function AdminUniversitasView() {
       .then((data) => {
         setRingkasanData(data || null);
         setFakultasOptions(data?.fakultasOptions || []);
-        // Prefetch ringan untuk tab berikutnya agar perpindahan tab instan
+        // Prefetch ringan khusus dropdown meta (24 jam cache) -- tidak prefetch Data Mahasiswa agar hemat Egress
         api.getSuperAdminMeta(session.token).catch(() => {});
-        api.getSuperAdminData(session.token, { page: 1, pageSize: 50 }).catch(() => {});
       })
       .catch((err) => {
         if (String(err.message || '').toLowerCase().includes('sesi') || String(err.message || '').includes('INVALID_TOKEN')) {
@@ -2517,7 +2516,7 @@ export default function AdminUniversitasView() {
         {activeTab === 'ringkasan' && (
           isLoadingRingkasan
             ? (showRingkasanSkeleton ? <SuperAdminRingkasanSkeleton /> : null)
-            : <RingkasanTab ringkasanData={ringkasanData} fakultasOptions={fakultasOptions} onRefresh={loadRingkasan} isLoading={isLoadingRingkasan} />
+            : <RingkasanTab ringkasanData={ringkasanData} fakultasOptions={fakultasOptions} onRefresh={() => { api.clearAdminCache('superAdminRingkasan_'); loadRingkasan(); }} isLoading={isLoadingRingkasan} />
         )}
         {activeTab === 'mahasiswa' && <MahasiswaTab token={session.token} showToast={showToast} />}
         {activeTab === 'masterdata' && <MasterDataTab token={session.token} showToast={showToast} />}

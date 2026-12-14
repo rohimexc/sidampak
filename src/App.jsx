@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
 import { 
   User, Lock, BookOpen, Clock, FileText, Camera, MapPin, 
   CheckCircle, AlertCircle, Plus, ChevronLeft, LogOut, 
@@ -7,13 +7,12 @@ import {
   Sun, Moon, Home, PhoneCallIcon, Eye, EyeOff, RefreshCw
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
-import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 
 import { api, session, localDrafts, theme, pingServer, DAILY_WRITE_WARNING } from './api';
 import { useDelayedLoading, TopPreloaderBar, DashboardSkeleton, LogbookCardsSkeleton } from './LoadingSkeletons';
 import { PhotoLightbox } from './PhotoLightbox';
+
+const LocationPickerMap = React.lazy(() => import('./LocationPickerMap'));
 
 // --- MOCK DATA & CONSTANTS (yang TIDAK datang dari server) ---
 // Daftar ini dipakai sebagai fallback kalau getMasterData() belum selesai
@@ -851,28 +850,6 @@ const LoginView = ({ onLogin, themeMode, onToggleTheme }) => {
   );
 };
 
-// --- LEAFLET CUSTOM ICON & EVENT HANDLER ---
-const customMarkerIcon = new L.divIcon({
-  className: 'bg-transparent border-none',
-  html: `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="#e11d48" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3" fill="white"></circle></svg>`,
-  iconSize: [40, 40],
-  iconAnchor: [20, 40]
-});
-
-const LocationPicker = ({ position, setPosition, setTempLokasi }) => {
-  useMapEvents({
-    click(e) {
-      const lat = e.latlng.lat.toFixed(5);
-      const lng = e.latlng.lng.toFixed(5);
-      setPosition(e.latlng);
-      setTempLokasi(`${lat}, ${lng}`);
-    },
-  });
-
-  return position === null ? null : (
-    <Marker position={position} icon={customMarkerIcon} />
-  );
-};
 // 2b. Reset Password View (dibuka lewat link dari WhatsApp: ?resetToken=...)
 const ResetPasswordView = ({ token, onDone }) => {
   const [newPassword, setNewPassword] = useState('');
@@ -1979,22 +1956,20 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
           </div>
           
           <div className="flex-1 relative bg-slate-100 dark:bg-slate-700 z-10">
-            <MapContainer 
-              center={mapPinPos || [-0.8917, 119.8707]} 
-              zoom={13} 
-              style={{ height: '100%', width: '100%', zIndex: 0 }} 
-              zoomControl={false}
+            <Suspense
+              fallback={
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-500 dark:text-slate-300">
+                  <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+                  <span className="text-xs font-bold">Memuat peta...</span>
+                </div>
+              }
             >
-              <TileLayer
-                attribution='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              <LocationPickerMap
+                position={mapPinPos}
+                setPosition={setMapPinPos}
+                setTempLokasi={setTempLokasi}
               />
-              <LocationPicker 
-                position={mapPinPos} 
-                setPosition={setMapPinPos} 
-                setTempLokasi={setTempLokasi} 
-              />
-            </MapContainer>
+            </Suspense>
              
             {!tempLokasi && (
               <div className="absolute top-4 left-1/2 -translate-x-1/2 px-4 py-2 bg-white/90 backdrop-blur-md rounded-full shadow-lg border border-slate-200 dark:border-slate-600 z-[1000] pointer-events-none animate-bounce">
@@ -2143,6 +2118,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   const [deletingId, setDeletingId] = useState(null);
   const [isReminding, setIsReminding] = useState(false);
   const [logbookFilter, setLogbookFilter] = useState('semua');
+  const [lightbox, setLightbox] = useState({ images: [], index: -1 });
 
   // Menghitung semua jam asalkan statusnya BUKAN 'Draf'
   const mkProgress = useMemo(() => {
@@ -2622,6 +2598,27 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
                 </div>
               </div>
 
+              {lb.foto && lb.foto.length > 0 && (
+                <div className="flex gap-2 flex-wrap mt-3">
+                  {lb.foto.map((img, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setLightbox({ images: lb.foto.map(getSafeImageUrl), index: idx })}
+                      className="focus:outline-none group/thumb"
+                      title="Lihat dokumentasi"
+                    >
+                      <img
+                        loading="lazy"
+                        src={getSafeImageUrl(img)}
+                        alt={`Bukti ${idx + 1}`}
+                        className="w-11 h-11 object-cover rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm group-hover/thumb:opacity-85 transition-opacity"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+
 
               <div className="flex gap-2 mt-4 pt-4 border-t border-slate-50 dark:border-slate-700/70">
                   <button onClick={() => handleEditClick(lb)} className="flex-1 py-2.5 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors">
@@ -2865,6 +2862,12 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           </div>
         </div>
       )}
+      <PhotoLightbox
+        images={lightbox.images}
+        index={lightbox.index}
+        onClose={() => setLightbox({ images: [], index: -1 })}
+        onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
+      />
     </div>
   );
 };
@@ -3569,6 +3572,7 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
   
   const [kegiatanOptions, setKegiatanOptions] = useState(KEGIATAN_DEFAULT);
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
+  const [isCompressingFoto, setIsCompressingFoto] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditMode = !!editingLogbook;
@@ -3681,25 +3685,58 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
     });
   };
 
-  const handleImageCapture = (e) => {
-    const files = Array.from(e.target.files);
-    
+  const compressImageFile = (file, maxDimension = 1280, quality = 0.78) =>
+    new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const originalDataUrl = reader.result;
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let { width, height } = img;
+            if (width > maxDimension || height > maxDimension) {
+              const ratio = Math.min(maxDimension / width, maxDimension / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(originalDataUrl);
+              return;
+            }
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch {
+            resolve(originalDataUrl);
+          }
+        };
+        img.onerror = () => resolve(originalDataUrl);
+        img.src = originalDataUrl;
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+
+  const handleImageCapture = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
     if (formData.foto.length + files.length > 4) {
       showToast('Maksimal 4 dokumentasi diperbolehkan!', 'error');
       return;
     }
 
-    const readers = files.map(file => {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.readAsDataURL(file);
-      });
-    });
-
-    Promise.all(readers).then(images => {
-      setFormData(prev => ({ ...prev, foto: [...prev.foto, ...images].slice(0, 4) }));
-    });
+    setIsCompressingFoto(true);
+    try {
+      const compressed = (await Promise.all(files.map(f => compressImageFile(f)))).filter(Boolean);
+      setFormData(prev => ({ ...prev, foto: [...prev.foto, ...compressed].slice(0, 4) }));
+    } finally {
+      setIsCompressingFoto(false);
+    }
   };
 
   const removeFoto = (index) => {
@@ -3712,6 +3749,13 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
   const charCount = formData.deskripsi.length;
   const isValidDesc = charCount >= 100;
   const canSave = formData.kegiatan.length > 0 && isMappingValid && isValidDesc && formData.foto.length > 0 && formData.foto.length <= 4;
+
+  const missingSubmitRequirements = [];
+  if (formData.kegiatan.length === 0) missingSubmitRequirements.push('Kategori kegiatan');
+  if (!isValidDuration) missingSubmitRequirements.push('Durasi (1–24 jam)');
+  else if (!isMappingValid) missingSubmitRequirements.push('Pemetaan jam matkul');
+  if (!isValidDesc) missingSubmitRequirements.push(`Deskripsi (${charCount}/100 karakter)`);
+  if (formData.foto.length === 0) missingSubmitRequirements.push('Min. 1 foto bukti');
 
   const finalSubmitStatus = profile?.mentorNama ? 'Menunggu Persetujuan Mentor' : 'Menunggu Persetujuan DPL';
 
@@ -3936,38 +3980,55 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
                   type="file" 
                   accept="image/*" 
                   multiple
-                  disabled={isBusy}
+                  disabled={isBusy || isCompressingFoto}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
                   onChange={handleImageCapture}
                 />
-                <Camera className="w-8 h-8 text-indigo-400 mb-2" />
-                <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Tambah Foto</span>
+                {isCompressingFoto ? (
+                  <>
+                    <Loader2 className="w-7 h-7 text-indigo-500 animate-spin mb-2" />
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Mengompres...</span>
+                  </>
+                ) : (
+                  <>
+                    <Camera className="w-8 h-8 text-indigo-400 mb-2" />
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Tambah Foto</span>
+                  </>
+                )}
               </div>
             )}
           </div>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-3 text-center">Format: JPG/PNG. Maksimal 4 Foto.</p>
+          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium mt-3 text-center">Format: JPG/PNG. Maksimal 4 Foto (otomatis dikompres agar upload cepat).</p>
         </div>
 
         </div>
       </div>
 
       <div className="p-4 sm:p-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 shadow-[0_-10px_20px_-10px_rgba(0,0,0,0.05)] relative z-20">
-        <div className="max-w-3xl mx-auto w-full flex gap-4">
+        <div className="max-w-3xl mx-auto w-full space-y-2.5">
+        {!canSave && missingSubmitRequirements.length > 0 && (
+          <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-500" />
+            <span>Belum lengkap untuk Submit: {missingSubmitRequirements.join(' • ')}</span>
+          </div>
+        )}
+        <div className="flex gap-4">
         <button 
           onClick={handleSaveDraft}
-          disabled={isBusy}
+          disabled={isBusy || isCompressingFoto}
           className="px-4 py-4 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold rounded-2xl hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors shrink-0 flex items-center gap-2 disabled:opacity-70"
         >
           {isSavingDraft ? <ButtonSpinner className="w-4 h-4" /> : null} Simpan Draf
         </button>
         <button 
-          disabled={!canSave || isBusy}
+          disabled={!canSave || isBusy || isCompressingFoto}
           onClick={handleSubmit}
           className={`flex-1 py-4 font-bold rounded-2xl text-white shadow-lg transition-all flex items-center justify-center gap-2
-            ${canSave && !isBusy ? 'bg-slate-900 dark:bg-indigo-600 shadow-slate-900/20 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95' : 'bg-slate-300 dark:bg-slate-700 shadow-none text-slate-500 dark:text-slate-400'}`}
+            ${canSave && !isBusy && !isCompressingFoto ? 'bg-slate-900 dark:bg-indigo-600 shadow-slate-900/20 hover:bg-slate-800 dark:hover:bg-indigo-500 active:scale-95' : 'bg-slate-300 dark:bg-slate-700 shadow-none text-slate-500 dark:text-slate-400'}`}
         >
           {isSubmitting ? <><ButtonSpinner /> Mengirim...</> : <><Send className="w-5 h-5" /> Submit</>}
         </button>
+        </div>
         </div>
       </div>
       <PhotoLightbox
@@ -4025,6 +4086,7 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
   };
 
   const handleDeleteLaporan = async () => {
+    if (!window.confirm('Yakin ingin menghapus Laporan Akhir ini?')) return;
     setIsDeleting(true);
     try {
       await onDelete();
@@ -4037,14 +4099,17 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
 
   return (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      <div className="bg-white/90 dark:bg-white/20 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20 flex items-center gap-4">
-        <button onClick={onBack} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:bg-slate-700 rounded-2xl transition-colors">
-          <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
-        </button>
-        <h1 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">Laporan Akhir</h1>
+      <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20">
+        <div className="max-w-3xl mx-auto w-full flex items-center gap-4">
+          <button onClick={onBack} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-2xl transition-colors">
+            <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
+          </button>
+          <h1 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">Laporan Akhir</h1>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-3xl mx-auto w-full space-y-6">
         {isSubmitted ? (
           <div className="animate-in fade-in zoom-in duration-500">
             <div className={`${isApproved ? 'bg-emerald-500' : 'bg-amber-500'} p-6 rounded-[2rem] text-white shadow-lg mb-6 text-center`}>
@@ -4056,15 +4121,15 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
             <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-4">
               <div className="flex justify-between items-center">
                 <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase">File Laporan</span>
-                <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${isApproved ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${isApproved ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'}`}>
                   {formData.status}
                 </span>
               </div>
               <div className="flex items-center gap-4 bg-slate-50 dark:bg-slate-900 p-4 rounded-2xl border border-slate-100 dark:border-slate-700">
-                <FileText className="w-8 h-8 text-indigo-500" />
+                <FileText className="w-8 h-8 text-indigo-500 shrink-0" />
                 <div className="flex-1 min-w-0">
                   {formData.fileLink ? (
-                    <a href={formData.fileLink} target="_blank" rel="noreferrer" className="text-sm font-bold text-indigo-700 truncate hover:underline block">{formData.fileName}</a>
+                    <a href={formData.fileLink} target="_blank" rel="noreferrer" className="text-sm font-bold text-indigo-700 dark:text-indigo-300 truncate hover:underline block">{formData.fileName}</a>
                   ) : (
                     <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{formData.fileName}</p>
                   )}
@@ -4074,11 +4139,11 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
 
               {!isApproved && (
                 <div className="flex gap-2 pt-2">
-                  <button onClick={() => setFormData({...formData, status: 'Belum Disubmit'})} className="flex-1 py-3 bg-indigo-50 text-indigo-600 font-bold rounded-xl text-xs hover:bg-indigo-100 transition-colors">Edit Laporan</button>
+                  <button onClick={() => setFormData({...formData, status: 'Belum Disubmit'})} className="flex-1 py-3 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 font-bold rounded-xl text-xs hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors">Edit Laporan</button>
                   <button 
                     onClick={handleDeleteLaporan} 
                     disabled={isDeleting}
-                    className="flex-1 py-3 bg-rose-50 text-rose-600 font-bold rounded-xl text-xs hover:bg-rose-100 transition-colors flex items-center justify-center gap-2 disabled:opacity-70"
+                    className="flex-1 py-3 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 font-bold rounded-xl text-xs hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors flex items-center justify-center gap-2 disabled:opacity-70"
                   >
                     {isDeleting ? <ButtonSpinner className="w-4 h-4" /> : null} Hapus Laporan
                   </button>
@@ -4131,18 +4196,21 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {!isSubmitted && (
-        <div className="p-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 shadow-[0_-10px_20px_-10px_rgba(0,0,0,0.05)] relative z-20">
-          <button 
-            disabled={!canSave || isSubmitting}
-            onClick={handleSubmitLaporan} 
-            className={`w-full py-4 font-bold rounded-2xl text-white shadow-lg transition-all flex items-center justify-center gap-2
-              ${canSave && !isSubmitting ? 'bg-emerald-500 shadow-emerald-500/20 hover:bg-emerald-600 active:scale-95' : 'bg-slate-300 shadow-none text-slate-500 dark:text-slate-400'}`}
-          >
-            {isSubmitting ? <><ButtonSpinner /> Mengirim...</> : <><Send className="w-5 h-5" /> Submit Laporan Akhir</>}
-          </button>
+        <div className="p-4 sm:p-6 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 shadow-[0_-10px_20px_-10px_rgba(0,0,0,0.05)] relative z-20">
+          <div className="max-w-3xl mx-auto w-full">
+            <button 
+              disabled={!canSave || isSubmitting}
+              onClick={handleSubmitLaporan} 
+              className={`w-full py-4 font-bold rounded-2xl text-white shadow-lg transition-all flex items-center justify-center gap-2
+                ${canSave && !isSubmitting ? 'bg-emerald-500 shadow-emerald-500/20 hover:bg-emerald-600 active:scale-95' : 'bg-slate-300 dark:bg-slate-700 shadow-none text-slate-500 dark:text-slate-400'}`}
+            >
+              {isSubmitting ? <><ButtonSpinner /> Mengirim...</> : <><Send className="w-5 h-5" /> Submit Laporan Akhir</>}
+            </button>
+          </div>
         </div>
       )}
     </div>

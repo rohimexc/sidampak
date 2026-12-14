@@ -35,15 +35,22 @@ async function readRows(db, table, filter = (q) => q, selectFields = "*") {
   }
 }
 
-async function readByNims(db, table, nims, selectFields = "*") {
-  if (!nims || nims.length === 0) return [];
-  const unique = [...new Set(nims.filter(Boolean))];
+const MAHASISWA_COLS = "NIM,Nama,WhatsApp,Email,Prodi,Fakultas,TahunAjaranID";
+
+async function readByKeys(db, table, column, values, selectFields = "*") {
+  if (!values || values.length === 0) return [];
+  const unique = [...new Set(values.map((v) => String(v || "").trim()).filter(Boolean))];
+  if (unique.length === 0) return [];
   const rows = [];
   for (let i = 0; i < unique.length; i += 40) {
     const batch = unique.slice(i, i + 40);
-    rows.push(...await readRows(db, table, (q) => q.in("NIM", batch), selectFields));
+    rows.push(...await readRows(db, table, (q) => q.in(column, batch), selectFields));
   }
   return rows;
+}
+
+async function readByNims(db, table, nims, selectFields = "*") {
+  return readByKeys(db, table, "NIM", nims, selectFields);
 }
 
 function base64UrlDecodeToBytes(value) {
@@ -167,17 +174,32 @@ async function getActiveTahunAjaranId(db) {
 
 async function fetchSummaryInputsForMahasiswa(db, mahasiswaRows) {
   const nims = mahasiswaRows.map((m) => m.NIM);
-  const [programRows, mentorRows, dosenRows] = await Promise.all([
-    readRows(db, "Program", (q) => q, "ID,JenisProgram,NamaProgram"),
-    readRows(db, "Mentor", (q) => q, "Email,Nama,WhatsApp"),
-    readRows(db, "Dosen", (q) => q, "NUPTK,Nama,WhatsApp,Email"),
+  if (nims.length === 0) {
+    return buildMahasiswaSummaryList([], {
+      mpRows: [], mkRows: [], logbookRows: [], laporanRows: [],
+      pembimbingRows: [], dokumenRows: [], programRows: [], mentorRows: [], dosenRows: [],
+    });
+  }
+
+  const [mpRows, mkRows, logbookRows, laporanRows, pembimbingRows, dokumenRows] = await Promise.all([
+    readByNims(db, "MahasiswaProgram", nims, "ID,NIM,ProgramID,Mitra,Lokasi,TanggalMulaiTugas,TanggalSelesaiTugas"),
+    readByNims(db, "MkRekognisi", nims, "ID,NIM,ProgramID,KodeMK,NamaMatakuliah,SKS"),
+    readByNims(db, "Logbook", nims, "ID,NIM,Tanggal,Status,PemetaanMatkul"),
+    readByNims(db, "Laporan", nims, "ID,NIM,FileLink,Status"),
+    readByNims(db, "Pembimbing", nims, "ID,NIM,MentorEmail,DosenNUPTK"),
+    readByNims(db, "DokumenPendukung", nims, "ID,NIM,TahunAjaranID,LinkSuratTugas,LinkSkDpl,LinkKerjasama,LinkRps,LinkKrs"),
   ]);
-  const mpRows = await readByNims(db, "MahasiswaProgram", nims, "ID,NIM,ProgramID,Mitra,Lokasi,TanggalMulaiTugas,TanggalSelesaiTugas");
-  const mkRows = await readByNims(db, "MkRekognisi", nims, "ID,NIM,ProgramID,KodeMK,NamaMatakuliah,SKS");
-  const logbookRows = await readByNims(db, "Logbook", nims, "ID,NIM,Tanggal,Status,PemetaanMatkul");
-  const laporanRows = await readByNims(db, "Laporan", nims, "ID,NIM,FileLink,Status");
-  const pembimbingRows = await readByNims(db, "Pembimbing", nims, "ID,NIM,MentorEmail,DosenNUPTK");
-  const dokumenRows = await readByNims(db, "DokumenPendukung", nims, "ID,NIM,TahunAjaranID,LinkSuratTugas,LinkSkDpl,LinkKerjasama,LinkRps,LinkKrs");
+
+  const programIds = mpRows.map((r) => r.ProgramID).filter(Boolean);
+  const mentorEmails = pembimbingRows.map((r) => r.MentorEmail).filter(Boolean);
+  const dosenNuptks = pembimbingRows.map((r) => r.DosenNUPTK).filter(Boolean);
+
+  const [programRows, mentorRows, dosenRows] = await Promise.all([
+    readByKeys(db, "Program", "ID", programIds, "ID,JenisProgram,NamaProgram"),
+    readByKeys(db, "Mentor", "Email", mentorEmails, "Email,Nama,WhatsApp"),
+    readByKeys(db, "Dosen", "NUPTK", dosenNuptks, "NUPTK,Nama,WhatsApp,Email"),
+  ]);
+
   return buildMahasiswaSummaryList(mahasiswaRows, {
     mpRows,
     mkRows,
@@ -277,7 +299,7 @@ async function handleGetMahasiswaDetailForAdmin(db, key, body) {
   if (!nim) throw new AdminError("NIM wajib diisi.", "VALIDATION");
   const tokenInfo = await verifyAnyAdminToken(db, key, body.token);
 
-  const mhs = result(await db.from("Mahasiswa").select("*").eq("NIM", nim).maybeSingle());
+  const mhs = result(await db.from("Mahasiswa").select(MAHASISWA_COLS).eq("NIM", nim).maybeSingle());
   if (!mhs) throw new AdminError("Mahasiswa tidak ditemukan.", "NOT_FOUND");
 
   if (tokenInfo.role !== "admin_universitas") {
@@ -288,11 +310,11 @@ async function handleGetMahasiswaDetailForAdmin(db, key, body) {
   }
 
   const [mpRows, pbRow, logbookRows, laporanRow, docRows] = await Promise.all([
-    readRows(db, "MahasiswaProgram", (q) => q.eq("NIM", nim)),
-    result(await db.from("Pembimbing").select("*").eq("NIM", nim).limit(1).maybeSingle()),
-    readRows(db, "Logbook", (q) => q.eq("NIM", nim)),
-    result(await db.from("Laporan").select("*").eq("NIM", nim).limit(1).maybeSingle()),
-    readRows(db, "DokumenPendukung", (q) => q.eq("NIM", nim)),
+    readRows(db, "MahasiswaProgram", (q) => q.eq("NIM", nim), "ID,NIM,ProgramID,Mitra,Lokasi,TanggalMulaiTugas,TanggalSelesaiTugas"),
+    db.from("Pembimbing").select("MentorEmail,DosenNUPTK").eq("NIM", nim).limit(1).maybeSingle().then(result),
+    readRows(db, "Logbook", (q) => q.eq("NIM", nim), "ID,Tanggal,Kegiatan,Durasi,Deskripsi,PemetaanMatkul,FotoLinks,Status,CatatanRevisi"),
+    db.from("Laporan").select("ID,Tanggal,NamaFile,FileLink,Status").eq("NIM", nim).limit(1).maybeSingle().then(result),
+    readRows(db, "DokumenPendukung", (q) => q.eq("NIM", nim), "ID,TahunAjaranID,LinkSuratTugas,LinkSkDpl,LinkKerjasama,LinkRps,LinkKrs"),
   ]);
 
   const mpRow = mpRows.at(-1) || null;
@@ -300,14 +322,14 @@ async function handleGetMahasiswaDetailForAdmin(db, key, body) {
   const tahunAjaranId = mhs.TahunAjaranID || "";
 
   const [program, mkRows, mentor, dosen] = await Promise.all([
-    programId ? result(await db.from("Program").select("*").eq("ID", programId).maybeSingle()) : null,
+    programId ? db.from("Program").select("ID,JenisProgram,NamaProgram").eq("ID", programId).maybeSingle().then(result) : null,
     readRows(db, "MkRekognisi", (q) => {
       let query = q.eq("NIM", nim);
       if (programId) query = query.eq("ProgramID", programId);
       return query;
-    }),
-    pbRow?.MentorEmail ? result(await db.from("Mentor").select("*").eq("Email", pbRow.MentorEmail).maybeSingle()) : null,
-    pbRow?.DosenNUPTK ? result(await db.from("Dosen").select("*").eq("NUPTK", pbRow.DosenNUPTK).maybeSingle()) : null,
+    }, "ID,KodeMK,NamaMatakuliah,SKS"),
+    pbRow?.MentorEmail ? db.from("Mentor").select("Nama,Jabatan,WhatsApp,Email").eq("Email", pbRow.MentorEmail).maybeSingle().then(result) : null,
+    pbRow?.DosenNUPTK ? db.from("Dosen").select("Nama,NUPTK,Jabatan,WhatsApp,Email").eq("NUPTK", pbRow.DosenNUPTK).maybeSingle().then(result) : null,
   ]);
 
   const docMatch = docRows.find((d) => !tahunAjaranId || d.TahunAjaranID === tahunAjaranId) || docRows.at(-1) || null;
@@ -453,7 +475,7 @@ async function handleGetSuperAdminRingkasan(db, key, body) {
   if (error) {
     console.warn("RPC get_super_admin_ringkasan fallback:", error.message || error.code || "");
   }
-  const mahasiswaRows = await readRows(db, "Mahasiswa");
+  const mahasiswaRows = await readRows(db, "Mahasiswa", (q) => q, MAHASISWA_COLS);
   const summary = await fetchSummaryInputsForMahasiswa(db, mahasiswaRows);
   return aggregateRingkasanFromList(summary.mahasiswa);
 }
@@ -512,7 +534,7 @@ async function handleGetSuperAdminData(db, key, body) {
     let totalCount = 0;
 
     if (hasPostFilter) {
-      const allMatchingRows = await readRows(db, "Mahasiswa", (q) => applyMahasiswaFilters(q, body));
+      const allMatchingRows = await readRows(db, "Mahasiswa", (q) => applyMahasiswaFilters(q, body), MAHASISWA_COLS);
       const fullSummary = allMatchingRows.length > 0 ? await fetchSummaryInputsForMahasiswa(db, allMatchingRows) : { mahasiswa: [] };
       let filtered = fullSummary.mahasiswa;
       if (statusFilter) filtered = filtered.filter((m) => m.statusLaporan === statusFilter);
@@ -521,7 +543,7 @@ async function handleGetSuperAdminData(db, key, body) {
       totalCount = filtered.length;
       pagedMahasiswa = filtered.slice(offset, offset + pageSize);
     } else {
-      const mhsRes = await applyMahasiswaFilters(db.from("Mahasiswa").select("*", { count: "exact" }), body)
+      const mhsRes = await applyMahasiswaFilters(db.from("Mahasiswa").select(MAHASISWA_COLS, { count: "exact" }), body)
         .order("NIM", { ascending: true })
         .range(offset, offset + pageSize - 1);
       if (mhsRes.error) throw new Error("Gagal memuat mahasiswa.", { cause: mhsRes.error });
@@ -549,7 +571,7 @@ async function handleGetSuperAdminData(db, key, body) {
     };
   }
 
-  const mahasiswaRows = await readRows(db, "Mahasiswa", (q) => applyMahasiswaFilters(q, body));
+  const mahasiswaRows = await readRows(db, "Mahasiswa", (q) => applyMahasiswaFilters(q, body), MAHASISWA_COLS);
   const summary = await fetchSummaryInputsForMahasiswa(db, mahasiswaRows);
   const fakultasSet = [...new Set(mahasiswaRows.map((m) => m.Fakultas).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
 

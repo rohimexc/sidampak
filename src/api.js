@@ -564,7 +564,7 @@ export const api = {
     swr(`adminFakultas_${token}_${tahunAjaranId || 'all'}`, () =>
       adminRequest('getAdminFakultasData', { token, tahunAjaranId: tahunAjaranId || '' }), {
       onCacheHit: opts.onCacheHit,
-      maxAgeMs: 2 * 60 * 1000,
+      maxAgeMs: 10 * 60 * 1000,
       skipIfFresh: true,
     }),
 
@@ -589,6 +589,7 @@ export const api = {
     swr(`adminFakultasKoprodiList_${token}`, () => adminRequest('adminFakultasGetKoprodiList', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 5 * 60 * 1000,
+      skipIfFresh: true,
     }),
   adminFakultasUpdateKoprodi: async (token, { id, nama, wa }) => {
     const result = await adminRequest('adminFakultasUpdateKoprodi', { token, id, nama, wa });
@@ -653,6 +654,7 @@ export const api = {
       }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 5 * 60 * 1000,
+      skipIfFresh: true,
     }),
 
   // Versi RINGAN dari getSuperAdminData -- HANYA daftar Tahun Ajaran &
@@ -738,6 +740,7 @@ export const api = {
     swr(`superAdminAkses_${token}`, () => adminRequest('superAdminGetAdminAkses', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 10 * 60 * 1000,
+      skipIfFresh: true,
     }),
   superAdminGenerateAdminAkses: async (token, { nama, role, scope, wa }) => {
     const result = await adminRequest('superAdminGenerateAdminAkses', { token, nama, role, scope, wa });
@@ -809,6 +812,7 @@ export const api = {
     swr(`superAdminDplList_${token}`, () => adminRequest('superAdminGetDplList', { token }), {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 10 * 60 * 1000,
+      skipIfFresh: true,
     }),
   // Link reviewer DPL -- TIDAK di-cache, sama seperti
   // superAdminGetAdminAksesLink (harus selalu versi terbaru sebelum
@@ -855,7 +859,8 @@ export const api = {
         pageSize: pageSize || 20,
       }), {
       onCacheHit: opts.onCacheHit,
-      maxAgeMs: 2 * 60 * 1000,
+      maxAgeMs: 5 * 60 * 1000,
+      skipIfFresh: true,
     }),
   getSuperAdminLaporanList: (token, { tahunAjaranId, fakultas, prodi, nim, status, page, pageSize } = {}, opts = {}) =>
     swr(`superAdminLaporan_${token}_${tahunAjaranId || 'all'}_${fakultas || 'all'}_${prodi || 'all'}_${nim || 'all'}_${status || 'all'}_p${page || 1}_${pageSize || 20}`, () =>
@@ -870,8 +875,13 @@ export const api = {
         pageSize: pageSize || 20,
       }), {
       onCacheHit: opts.onCacheHit,
-      maxAgeMs: 2 * 60 * 1000,
+      maxAgeMs: 5 * 60 * 1000,
+      skipIfFresh: true,
     }),
+  // Hapus cache admin berdasarkan prefix saat admin menekan tombol Muat Ulang manual.
+  clearAdminCache: (prefix) => {
+    if (prefix) cacheClearPrefix(prefix);
+  },
   // Bulk update mengubah status BANYAK logbook/laporan -- bersihkan
   // cache list logbook/laporan DAN getSuperAdminData (listing mahasiswa
   // menampilkan jumlah logbook per status & progres yang ikut berubah).
