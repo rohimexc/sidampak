@@ -41,10 +41,18 @@ async function readByKeys(db, table, column, values, selectFields = "*") {
   if (!values || values.length === 0) return [];
   const unique = [...new Set(values.map((v) => String(v || "").trim()).filter(Boolean))];
   if (unique.length === 0) return [];
+  const batches = [];
+  for (let i = 0; i < unique.length; i += 100) {
+    batches.push(unique.slice(i, i + 100));
+  }
   const rows = [];
-  for (let i = 0; i < unique.length; i += 40) {
-    const batch = unique.slice(i, i + 40);
-    rows.push(...await readRows(db, table, (q) => q.in(column, batch), selectFields));
+  // Jalankan maks 4 batch secara paralel agar jauh lebih cepat daripada loop sekuensial
+  for (let i = 0; i < batches.length; i += 4) {
+    const chunk = batches.slice(i, i + 4);
+    const results = await Promise.all(
+      chunk.map((batch) => readRows(db, table, (q) => q.in(column, batch), selectFields)),
+    );
+    results.forEach((r) => rows.push(...r));
   }
   return rows;
 }
@@ -266,12 +274,36 @@ async function handleGetAdminFakultasData(db, key, body) {
   const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
   const scopeColumn = tokenInfo.role === "koprodi" ? "Prodi" : "Fakultas";
 
-  const [tahunAjaranRows, tahunAjaranAktifId] = await Promise.all([
-    readRows(db, "TahunAjaran", (q) => q, "ID,NamaTahunAjaran"),
-    getActiveTahunAjaranId(db),
-  ]);
-
+  const tahunAjaranRows = await readRows(db, "TahunAjaran", (q) => q, "ID,NamaTahunAjaran,StatusAktif");
+  const activeTa = tahunAjaranRows.find((r) => r.StatusAktif === "Aktif");
+  const tahunAjaranAktifId = activeTa ? activeTa.ID : "";
   const effectiveTahunId = body.tahunAjaranId || tahunAjaranAktifId || "";
+
+  const baseMeta = {
+    scope: { role: tokenInfo.role, nama: tokenInfo.nama, wa: tokenInfo.wa, scopeName: tokenInfo.scope },
+    tahunAjaranAktifId,
+    selectedTahunId: effectiveTahunId,
+    tahunAjaranList: tahunAjaranRows.map((r) => ({ id: r.ID, label: r.NamaTahunAjaran })),
+  };
+
+  // Jalur cepat: 1 query RPC PostgreSQL (get_admin_fakultas_summary)
+  const { data: rpcData, error: rpcError } = await db.rpc("get_admin_fakultas_summary", {
+    p_role: tokenInfo.role,
+    p_scope: tokenInfo.scope,
+    p_tahun_ajaran_id: effectiveTahunId,
+  });
+  if (!rpcError && rpcData && Array.isArray(rpcData.mahasiswa)) {
+    return {
+      ...baseMeta,
+      prodiOptions: rpcData.prodiOptions || [],
+      mahasiswa: rpcData.mahasiswa,
+    };
+  }
+  if (rpcError) {
+    console.warn("RPC get_admin_fakultas_summary fallback:", rpcError.message || rpcError.code || "");
+  }
+
+  // Fallback jika RPC belum dijalankan di SQL Editor (tetap lebih cepat karena readByKeys sudah paralel)
   const mahasiswaRows = await readRows(
     db,
     "Mahasiswa",
@@ -280,15 +312,12 @@ async function handleGetAdminFakultasData(db, key, body) {
       if (effectiveTahunId) query = query.eq("TahunAjaranID", effectiveTahunId);
       return query;
     },
-    "NIM,Nama,WhatsApp,Email,Prodi,Fakultas,TahunAjaranID",
+    MAHASISWA_COLS,
   );
 
   const summary = await fetchSummaryInputsForMahasiswa(db, mahasiswaRows);
   return {
-    scope: { role: tokenInfo.role, nama: tokenInfo.nama, wa: tokenInfo.wa, scopeName: tokenInfo.scope },
-    tahunAjaranAktifId,
-    selectedTahunId: effectiveTahunId,
-    tahunAjaranList: tahunAjaranRows.map((r) => ({ id: r.ID, label: r.NamaTahunAjaran })),
+    ...baseMeta,
     prodiOptions: summary.prodiOptions,
     mahasiswa: summary.mahasiswa,
   };
