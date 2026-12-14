@@ -120,7 +120,7 @@ const StatusHelpModal = ({ onClose }) => (
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4 custom-scrollbar">
-        <p className="text-sm text-slate-500 leading-relaxed mb-5">
+        <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
           Logbook dan Laporan memiliki 5 status, yaitu:
         </p>
 
@@ -128,7 +128,7 @@ const StatusHelpModal = ({ onClose }) => (
           {STATUS_HELP_ITEMS_.map(item => (
             <div key={item.no}>
               <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-sm">
+                <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-sm">
                   {item.no}
                 </span>
                 {item.badges.map(b => (
@@ -137,53 +137,53 @@ const StatusHelpModal = ({ onClose }) => (
                   </span>
                 ))}
               </div>
-              <p className="text-sm text-slate-700 font-medium leading-relaxed mb-1.5 break-words">{item.desc}</p>
-              <ul className="text-sm text-slate-500 leading-relaxed list-disc list-inside space-y-1 pl-1">
+              <p className="text-sm text-slate-700 dark:text-slate-200 font-medium leading-relaxed mb-1.5 break-words">{item.desc}</p>
+              <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1">
                 {item.points.map((pt, i) => <li key={i} className="break-words">{pt}</li>)}
               </ul>
             </div>
           ))}
         </div>
 
-        <div className="h-px bg-slate-100 my-6" />
+        <div className="h-px bg-slate-100 dark:bg-slate-700 my-6" />
 
-        <h4 className="text-base font-extrabold text-slate-800 mb-4">Catatan Penting</h4>
+        <h4 className="text-base font-extrabold text-slate-800 dark:text-slate-100 mb-4">Catatan Penting</h4>
 
         <div className="space-y-5">
           <div>
-            <p className="text-sm font-bold text-slate-700 mb-1">1. Jika Mahasiswa Tidak Mengisi Data Mentor</p>
-            <p className="text-sm text-slate-500 leading-relaxed break-words">
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">1. Jika Mahasiswa Tidak Mengisi Data Mentor</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
               Jika Mahasiswa mengosongkan data Mentor pada profil, maka Logbook dan Laporan tidak akan melalui tahap verifikasi Mentor. Alurnya langsung menuju tahap verifikasi DPL.
             </p>
           </div>
 
           <div>
-            <p className="text-sm font-bold text-slate-700 mb-1">2. Pengisian Logbook Harian</p>
-            <p className="text-sm text-slate-500 leading-relaxed break-words mb-2">
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">2. Pengisian Logbook Harian</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words mb-2">
               Mahasiswa dapat memilih salah satu cara berikut:
             </p>
-            <ul className="text-sm text-slate-500 leading-relaxed list-disc list-inside space-y-1 pl-1 mb-2">
+            <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1 mb-2">
               <li className="break-words">Opsi 1: Membuat 1 Logbook yang berisi beberapa kegiatan dalam satu hari.</li>
               <li className="break-words">Opsi 2: Membuat beberapa Logbook, dengan setiap Logbook berisi 1 kegiatan.</li>
             </ul>
-            <div className="bg-indigo-50 border border-indigo-100 rounded-xl p-3.5 mt-3">
-              <p className="text-sm text-indigo-700 leading-relaxed break-words font-medium">
+            <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl p-3.5 mt-3">
+              <p className="text-sm text-indigo-700 dark:text-indigo-300 leading-relaxed break-words font-medium">
                 💡 Saran: Gunakan Opsi 1 untuk menghemat penggunaan penyimpanan sistem dan mempermudah rekapitulasi.
               </p>
             </div>
           </div>
 
           <div>
-            <p className="text-sm font-bold text-slate-700 mb-1">3. Simpan Tautan Antrean</p>
-            <p className="text-sm text-slate-500 leading-relaxed break-words">
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">3. Simpan Tautan Antrean</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
               Setiap pembaruan terkait antrean akan selalu menggunakan tautan (Magic Link) yang sama. Silakan <i>bookmark</i> atau simpan tautan ini.
             </p>
           </div>
         </div>
       </div>
 
-      <div className="px-6 py-4 border-t border-slate-100 shrink-0 bg-slate-50/50">
-        <button onClick={onClose} className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition-colors active:scale-[0.98]">
+      <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-700 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
+        <button onClick={onClose} className="w-full py-3.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white font-bold rounded-xl text-sm transition-colors active:scale-[0.98]">
           Mengerti & Tutup
         </button>
       </div>
@@ -547,10 +547,10 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
 
   if (!hasToken) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 h-screen p-8 text-center">
+      <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 h-screen p-8 text-center">
         <Lock className="w-12 h-12 text-rose-500 mb-4" />
-        <p className="text-base font-bold text-slate-700 mb-2">Akses Ditolak</p>
-        <p className="text-sm text-slate-500 max-w-sm">
+        <p className="text-base font-bold text-slate-700 dark:text-slate-200 mb-2">Akses Ditolak</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">
           Halaman ini hanya bisa diakses lewat tautan aman (magic link) yang dikirim ke WhatsApp Mentor/DPL.
         </p>
       </div>
@@ -561,18 +561,18 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     return (
       <>
         <TopPreloaderBar active />
-        {showQueueSkeleton ? <ReviewerQueueSkeleton /> : <div className="min-h-screen bg-slate-50" />}
+        {showQueueSkeleton ? <ReviewerQueueSkeleton /> : <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />}
       </>
     );
   }
 
   if (loadError) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 h-screen p-8 text-center">
+      <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 h-screen p-8 text-center">
         <AlertCircle className="w-12 h-12 text-rose-500 mb-4" />
-        <p className="text-base font-bold text-slate-700 mb-2">Gagal memuat data</p>
-        <p className="text-sm text-slate-500 mb-6 max-w-sm">{loadError}</p>
-        <button onClick={loadQueue} className="px-6 py-3 bg-slate-900 text-white text-sm font-bold rounded-xl active:scale-95 transition-all">Coba Lagi</button>
+        <p className="text-base font-bold text-slate-700 dark:text-slate-200 mb-2">Gagal memuat data</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-6 max-w-sm">{loadError}</p>
+        <button onClick={loadQueue} className="px-6 py-3 bg-slate-900 dark:bg-indigo-600 text-white text-sm font-bold rounded-xl active:scale-95 transition-all">Coba Lagi</button>
       </div>
     );
   }
@@ -585,17 +585,17 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     
     if (detailLoading || !detailData) {
       return (
-        <div className="flex flex-col h-screen bg-slate-50 overflow-hidden w-full">
-          <div className="bg-white/90 backdrop-blur-md px-4 sm:px-6 pt-6 pb-4 shadow-sm border-b border-slate-100 z-20 shrink-0">
+        <div className="flex flex-col h-screen bg-slate-50 dark:bg-slate-950 overflow-hidden w-full">
+          <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 pt-6 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-800 z-20 shrink-0">
             <div className="max-w-7xl mx-auto flex items-center gap-4">
-              <button onClick={() => setSelectedMhsId(null)} className="p-2 -ml-2 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors shrink-0">
-                <ChevronLeft className="w-6 h-6 text-slate-700" />
+              <button onClick={() => setSelectedMhsId(null)} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors shrink-0">
+                <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
               </button>
-              <h1 className="text-lg font-extrabold text-slate-800 tracking-tight truncate">{mhs?.nama || 'Memuat...'}</h1>
+              <h1 className="text-lg font-extrabold text-slate-800 dark:text-slate-100 tracking-tight truncate">{mhs?.nama || 'Memuat...'}</h1>
             </div>
           </div>
           <TopPreloaderBar active />
-          {showDetailSkeleton ? <DetailModalSkeleton /> : <div className="flex-1 bg-slate-50" />}
+          {showDetailSkeleton ? <DetailModalSkeleton /> : <div className="flex-1 bg-slate-50 dark:bg-slate-950" />}
         </div>
       );
     }
@@ -614,11 +614,11 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
         {/* Sticky Header Detail */}
         <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 pt-6 sm:pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-800 z-20 shrink-0 w-full">
           <div className="max-w-7xl mx-auto flex items-center gap-4">
-            <button onClick={() => setSelectedMhsId(null)} className="p-2 -ml-2 bg-slate-50 hover:bg-slate-100 rounded-xl transition-colors shrink-0">
-              <ChevronLeft className="w-6 h-6 text-slate-700" />
+            <button onClick={() => setSelectedMhsId(null)} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors shrink-0">
+              <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
             </button>
             <div className="flex-1 min-w-0">
-              <h1 className="text-base sm:text-lg font-extrabold text-slate-800 tracking-tight truncate">{detailData.mahasiswa?.nama}</h1>
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100 tracking-tight truncate">{detailData.mahasiswa?.nama}</h1>
               <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate">{detailData.mahasiswa?.nim} • {detailData.mahasiswa?.prodi}</p>
             </div>
           </div>
@@ -630,28 +630,28 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
             
             {/* Section SKS */}
             <section>
-              <h2 className="text-sm font-extrabold text-slate-800 mb-3 uppercase tracking-wider">Capaian SKS</h2>
+              <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 uppercase tracking-wider">Capaian SKS</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 {selectedMhsMkProgress.map(mk => (
-                  <div key={mk.id} className="bg-white p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-3 hover:border-indigo-100 transition-colors">
+                  <div key={mk.id} className="bg-white dark:bg-slate-800 p-3.5 sm:p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center gap-3 hover:border-indigo-100 transition-colors">
                     <div className="relative w-14 h-14 sm:w-16 sm:h-16 shrink-0">
                       <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
                         <path strokeDasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#F1F5F9" strokeWidth="4" />
                         <path strokeDasharray={`${mk.percentage}, 100`} d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke={mk.percentage === 100 ? '#10B981' : '#6366F1'} strokeWidth="4" strokeLinecap="round" className="transition-all duration-1000" />
                       </svg>
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="text-[11px] sm:text-xs font-black text-slate-700">{mk.percentage}%</span>
+                        <span className="text-[11px] sm:text-xs font-black text-slate-700 dark:text-slate-200">{mk.percentage}%</span>
                       </div>
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] sm:text-xs font-bold text-slate-800 truncate leading-tight">{mk.nama}</p>
+                      <p className="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 truncate leading-tight">{mk.nama}</p>
                       <p className="text-[10px] font-bold text-slate-400 mt-1">{mk.currentHours} / {mk.targetHours} Jam</p>
                     </div>
                   </div>
                 ))}
                 {selectedMhsMkProgress.length === 0 && (
-                  <div className="col-span-full text-center p-6 bg-slate-100 rounded-2xl border-2 border-dashed border-slate-200">
-                    <p className="text-xs font-medium text-slate-500">Belum ada matakuliah direkognisi.</p>
+                  <div className="col-span-full text-center p-6 bg-slate-100 dark:bg-slate-800 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700">
+                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Belum ada matakuliah direkognisi.</p>
                   </div>
                 )}
               </div>
@@ -659,12 +659,12 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
 
             {/* Section Laporan Akhir */}
             <section>
-              <h2 className="text-sm font-extrabold text-slate-800 mb-3 uppercase tracking-wider flex items-center gap-2">
+              <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 uppercase tracking-wider flex items-center gap-2">
                 <Download className="w-4 h-4 text-emerald-500" /> Laporan Akhir
               </h2>
               <div className="space-y-3">
                 {mhsLaporans.map(lap => (
-                  <div key={lap.id} className="bg-emerald-50/50 p-4 sm:p-5 rounded-2xl shadow-sm border border-emerald-100">
+                  <div key={lap.id} className="bg-emerald-50/50 dark:bg-slate-800 p-4 sm:p-5 rounded-2xl shadow-sm border border-emerald-100 dark:border-slate-700">
                     <div className="flex justify-between items-start mb-3">
                       <span className={`text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wider
                         ${lap.status === 'Disetujui' ? 'bg-emerald-100 text-emerald-700' :
@@ -672,14 +672,14 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                           'bg-amber-100 text-amber-700'}`}>
                         {lap.status}
                       </span>
-                      <span className="text-xs font-bold text-slate-500">{formatDateIndoShort(lap.tanggal)}</span>
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{formatDateIndoShort(lap.tanggal)}</span>
                     </div>
-                    <div className="flex items-center gap-3 bg-white p-3 sm:p-4 rounded-xl border border-emerald-50 mb-3">
+                    <div className="flex items-center gap-3 bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-xl border border-emerald-50 dark:border-slate-700 mb-3">
                       <FileText className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-500 shrink-0" />
                       {lap.fileLink ? (
-                        <a href={lap.fileLink} target="_blank" rel="noreferrer" className="text-sm font-bold text-indigo-700 truncate hover:underline">{lap.fileName}</a>
+                        <a href={lap.fileLink} target="_blank" rel="noreferrer" className="text-sm font-bold text-indigo-700 dark:text-indigo-400 truncate hover:underline">{lap.fileName}</a>
                       ) : (
-                        <p className="text-sm font-bold text-slate-700 truncate">{lap.fileName}</p>
+                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200 truncate">{lap.fileName}</p>
                       )}
                     </div>
 
@@ -692,32 +692,32 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         >
                           {actionLoadingId === lap.id ? <ButtonSpinner className="w-4 h-4" /> : null} Approve
                         </button>
-                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: lap.id, type: 'laporan', text: '' })} className="flex-1 bg-white border border-rose-100 text-rose-600 hover:bg-rose-50 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold active:scale-95 transition-transform">Revisi</button>
+                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: lap.id, type: 'laporan', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/30 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold active:scale-95 transition-transform">Revisi</button>
                       </div>
                     )}
                   </div>
                 ))}
-                {mhsLaporans.length === 0 && <p className="text-xs font-medium text-slate-500 bg-slate-50 p-6 rounded-2xl border border-slate-100 text-center">Mahasiswa belum mengunggah Laporan Akhir.</p>}
+                {mhsLaporans.length === 0 && <p className="text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 text-center">Mahasiswa belum mengunggah Laporan Akhir.</p>}
               </div>
             </section>
 
             {/* Section Riwayat Logbook */}
             <section>
-              <h2 className="text-sm font-extrabold text-slate-800 mb-3 uppercase tracking-wider flex items-center gap-2">
+              <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 uppercase tracking-wider flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-indigo-500" /> Riwayat Logbook
               </h2>
               <div className="space-y-4">
                 {mhsLogs.map(log => (
-                  <div key={log.id} className="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-100 hover:border-indigo-100 transition-colors">
+                  <div key={log.id} className="bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 hover:border-indigo-100 transition-colors">
                     <div className="flex justify-between items-start mb-3">
                       <span className={`text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wider ${getStatusBadgeClass(log.status)}`}>
                         {log.status}
                       </span>
-                      <span className="text-xs font-bold text-slate-500">{formatDateIndoShort(log.tanggal)} • <span className="text-slate-700">{log.durasi} Jam</span></span>
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{formatDateIndoShort(log.tanggal)} • <span className="text-slate-700 dark:text-slate-200">{log.durasi} Jam</span></span>
                     </div>
                     
-                    <p className="text-sm font-bold text-slate-800 mb-1.5 break-words">{log.kegiatan.join(', ')}</p>
-                    <p className="text-xs sm:text-sm text-slate-500 mb-3 leading-relaxed break-words whitespace-pre-wrap bg-slate-50 p-3 rounded-xl border border-slate-50">{log.deskripsi}</p>
+                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-1.5 break-words">{log.kegiatan.join(', ')}</p>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-300 mb-3 leading-relaxed break-words whitespace-pre-wrap bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-50 dark:border-slate-700">{log.deskripsi}</p>
 
                     {log.foto && log.foto.length > 0 && (
                       <div className="flex gap-2 mb-4 overflow-x-auto pb-2 custom-scrollbar">
@@ -734,13 +734,13 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                       </div>
                     )}
                     
-                    <div className="bg-indigo-50/50 px-3 py-2.5 rounded-xl text-[11px] font-medium text-indigo-800 border border-indigo-50 flex items-center gap-2">
+                    <div className="bg-indigo-50/50 dark:bg-indigo-900/20 px-3 py-2.5 rounded-xl text-[11px] font-medium text-indigo-800 dark:text-indigo-200 border border-indigo-50 dark:border-indigo-800/40 flex items-center gap-2">
                       <BookOpen className="w-4 h-4 text-indigo-500 shrink-0" /> 
                       <span className="truncate">{getLogMkNames(log, detailData.mataKuliah)}</span>
                     </div>
 
                     {log.status.includes('Menunggu') && (
-                      <div className="flex gap-2 sm:gap-3 mt-4 pt-4 border-t border-slate-100">
+                      <div className="flex gap-2 sm:gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
                         <button
                           onClick={() => handleApprove(log.id, 'logbook')}
                           disabled={actionLoadingId === log.id}
@@ -748,12 +748,12 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         >
                           {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : null} Approve
                         </button>
-                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-white border border-rose-100 hover:bg-rose-50 text-rose-600 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors active:scale-95">Revisi</button>
+                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-100 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-300 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors active:scale-95">Revisi</button>
                       </div>
                     )}
                   </div>
                 ))}
-                {mhsLogs.length === 0 && <p className="text-center text-sm text-slate-500 py-8 border-2 border-dashed border-slate-200 rounded-2xl">Belum ada riwayat aktivitas.</p>}
+                {mhsLogs.length === 0 && <p className="text-center text-sm text-slate-500 dark:text-slate-400 py-8 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">Belum ada riwayat aktivitas.</p>}
               </div>
             </section>
           </div>
@@ -762,21 +762,21 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
         {/* Modal Revisi dalam View Detail */}
         {revisiModal.isOpen && (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex flex-col justify-end sm:justify-center sm:items-center sm:p-6 transition-all duration-300">
-            <div className="bg-white rounded-t-[2rem] sm:rounded-[2rem] p-6 w-full sm:max-w-md flex flex-col shadow-2xl animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-8 duration-300 relative">
-              <h3 className="text-lg font-bold text-slate-800 mb-2 flex items-center gap-2">
+            <div className="bg-white dark:bg-slate-800 rounded-t-[2rem] sm:rounded-[2rem] p-6 w-full sm:max-w-md flex flex-col shadow-2xl animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-8 duration-300 relative border border-slate-100 dark:border-slate-700">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-2 flex items-center gap-2">
                 <AlertCircle className="w-5 h-5 text-rose-500" /> Catatan Revisi {revisiModal.type === 'logbook' ? 'Logbook' : 'Laporan'}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-500 mb-4">Beritahu mahasiswa apa yang perlu diperbaiki.</p>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mb-4">Beritahu mahasiswa apa yang perlu diperbaiki.</p>
               <textarea
                 autoFocus
                 disabled={isSubmittingRevisi}
-                className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl h-32 resize-none text-sm focus:ring-2 focus:ring-indigo-500 outline-none mb-5 font-medium text-slate-700 disabled:opacity-60"
+                className="w-full p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl h-32 resize-none text-sm focus:ring-2 focus:ring-indigo-500 outline-none mb-5 font-medium text-slate-700 dark:text-slate-200 disabled:opacity-60"
                 placeholder="Contoh: Tolong lengkapi dengan format yang benar..."
                 value={revisiModal.text}
                 onChange={(e) => setRevisiModal({ ...revisiModal, text: e.target.value })}
               />
               <div className="flex gap-3">
-                <button onClick={() => setRevisiModal({ isOpen: false, itemId: null, type: '', text: '' })} disabled={isSubmittingRevisi} className="px-6 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl text-sm transition-colors disabled:opacity-50 active:scale-95">Batal</button>
+                <button onClick={() => setRevisiModal({ isOpen: false, itemId: null, type: '', text: '' })} disabled={isSubmittingRevisi} className="px-6 py-3.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-200 font-bold rounded-xl text-sm transition-colors disabled:opacity-50 active:scale-95">Batal</button>
                 <button onClick={handleSubmitRevisi} disabled={isSubmittingRevisi} className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm flex justify-center items-center gap-2 shadow-lg shadow-indigo-600/30 transition-all active:scale-95 disabled:opacity-70">
                   {isSubmittingRevisi ? <ButtonSpinner className="w-4 h-4" /> : <Send className="w-4 h-4" />} Kirim
                 </button>
@@ -1011,29 +1011,29 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                             <div className="flex justify-between items-start mb-4 border-b border-slate-50 pb-4">
                               <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 pr-3">
                                 <div
-                                  className="w-6 h-6 sm:w-7 sm:h-7 border-2 rounded-lg flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-white"
+                                  className="w-6 h-6 sm:w-7 sm:h-7 border-2 rounded-lg flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-white dark:bg-slate-900"
                                   onClick={(e) => { e.stopPropagation(); toggleLogSelection(log.id); }}
-                                  style={{ borderColor: isSelected ? '#10B981' : '#CBD5E1', backgroundColor: isSelected ? '#10B981' : 'white' }}
+                                  style={{ borderColor: isSelected ? '#10B981' : '#CBD5E1', backgroundColor: isSelected ? '#10B981' : undefined }}
                                 >
                                   {isSelected && <CheckCircle className="w-4 h-4 text-white" />}
                                 </div>
-                                <div className="w-10 h-10 sm:w-12 sm:h-12 bg-indigo-50 rounded-full flex items-center justify-center font-bold text-indigo-600 text-lg shrink-0">
+                                <div className="w-10 h-10 sm:w-12 sm:h-12 bg-indigo-50 dark:bg-indigo-900/40 rounded-full flex items-center justify-center font-bold text-indigo-600 dark:text-indigo-300 text-lg shrink-0">
                                   {mhs.nama?.charAt(0) || '?'}
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <h3 className="font-bold text-slate-800 text-sm sm:text-base truncate">{mhs.nama}</h3>
+                                  <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base truncate">{mhs.nama}</h3>
                                   <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate">{mhs.nim}</p>
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                <p className="text-[11px] sm:text-xs font-bold text-slate-800">{formatDateIndoShort(log.tanggal)}</p>
-                                <p className="text-[10px] sm:text-xs font-bold text-slate-500 mt-0.5">{log.durasi} Jam</p>
+                                <p className="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100">{formatDateIndoShort(log.tanggal)}</p>
+                                <p className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">{log.durasi} Jam</p>
                               </div>
                             </div>
 
                             <div className="mb-5 pl-0 sm:pl-11">
-                              <p className="text-sm sm:text-base font-bold text-slate-800 mb-2 break-words">{log.kegiatan.join(', ')}</p>
-                              <p className="text-xs sm:text-sm text-slate-600 bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-100/80 leading-relaxed mb-4 break-words whitespace-pre-wrap">
+                              <p className="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2 break-words">{log.kegiatan.join(', ')}</p>
+                              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-100/80 dark:border-slate-700 leading-relaxed mb-4 break-words whitespace-pre-wrap">
                                 {log.deskripsi}
                               </p>
 
@@ -1056,13 +1056,13 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                               )}
 
                               {log.pemetaanMk && log.pemetaanMk.length > 0 && (
-                                <div className="mt-4 bg-indigo-50/50 px-3.5 py-3 rounded-2xl border border-indigo-50">
+                                <div className="mt-4 bg-indigo-50/50 dark:bg-indigo-900/20 px-3.5 py-3 rounded-2xl border border-indigo-50 dark:border-indigo-800/40">
                                   <p className="text-[9px] sm:text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                                     <BookOpen className="w-3.5 h-3.5 text-indigo-400 shrink-0" /> Pemetaan MK
                                   </p>
                                   <div className="flex flex-wrap gap-2">
                                     {log.pemetaanMk.map((pem, i) => (
-                                      <span key={i} className="text-[10px] sm:text-[11px] font-semibold text-indigo-800 bg-white border border-indigo-100 px-2.5 py-1.5 rounded-lg break-words shadow-sm">
+                                      <span key={i} className="text-[10px] sm:text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 bg-white dark:bg-slate-900 border border-indigo-100 dark:border-indigo-800/40 px-2.5 py-1.5 rounded-lg break-words shadow-sm">
                                         {pem.nama} <span className="text-indigo-400 font-bold ml-1">· {pem.jam} jam</span>
                                       </span>
                                     ))}
@@ -1071,7 +1071,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                               )}
                             </div>
 
-                            <div className="flex gap-2 sm:gap-4 pt-4 border-t border-slate-50 pl-0 sm:pl-11">
+                            <div className="flex gap-2 sm:gap-4 pt-4 border-t border-slate-50 dark:border-slate-700 pl-0 sm:pl-11">
                               <button
                                 onClick={() => handleApprove(log.id, 'logbook')}
                                 disabled={actionLoadingId === log.id || isBulkApproving}
@@ -1079,7 +1079,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                               >
                                 {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui
                               </button>
-                              <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-rose-50 hover:bg-rose-100 text-rose-600 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold transition-all active:scale-95 flex justify-center items-center gap-2">
+                              <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold transition-all active:scale-95 flex justify-center items-center gap-2">
                                 <AlertCircle className="w-4 h-4" /> Revisi
                               </button>
                             </div>
@@ -1117,14 +1117,14 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                   <button
                     onClick={() => setOnlyAtRisk(prev => !prev)}
                     className={`flex-1 flex items-center justify-center gap-1.5 py-3 rounded-xl text-xs sm:text-sm font-bold transition-all border
-                      ${onlyAtRisk ? 'bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-500/20' : 'bg-white text-rose-600 border-rose-200 hover:bg-rose-50'}`}
+                      ${onlyAtRisk ? 'bg-rose-600 text-white border-rose-600 shadow-md shadow-rose-500/20' : 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/30'}`}
                   >
                     <AlertCircle className="w-4 h-4" /> Perlu Perhatian {atRiskCount > 0 ? `(${atRiskCount})` : ''}
                   </button>
                   <button
                     onClick={handleExportExcel}
                     disabled={isExporting}
-                    className="flex-1 flex items-center justify-center gap-1.5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors disabled:opacity-60 border border-emerald-100"
+                    className="flex-1 flex items-center justify-center gap-1.5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors disabled:opacity-60 border border-emerald-100 dark:border-emerald-800/50"
                   >
                     {isExporting ? <ButtonSpinner className="w-4 h-4" /> : <Download className="w-4 h-4" />} Export Excel
                   </button>
@@ -1138,7 +1138,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                   const waHref = waLink(mhs.wa, buildReminderMessage(mhs, reviewerInfo));
 
                   return (
-                    <div key={mhs.id} className={`bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm border transition-all group ${mhs._isAtRisk ? 'border-rose-200 shadow-rose-100/40' : 'border-slate-100 hover:border-indigo-200'}`}>
+                    <div key={mhs.id} className={`bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm border transition-all group ${mhs._isAtRisk ? 'border-rose-200 dark:border-rose-800/60 shadow-rose-100/40' : 'border-slate-100 dark:border-slate-700 hover:border-indigo-200'}`}>
                       <div
                         role="button"
                         tabIndex={0}
@@ -1146,12 +1146,12 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedMhsId(mhs.id); } }}
                         className="flex items-center gap-4 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl"
                       >
-                        <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center font-bold text-lg shrink-0 transition-colors ${mhs._isAtRisk ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 group-hover:bg-indigo-100 text-slate-500 group-hover:text-indigo-600'}`}>
+                        <div className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center font-bold text-lg shrink-0 transition-colors ${mhs._isAtRisk ? 'bg-rose-50 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300' : 'bg-slate-100 dark:bg-slate-700 group-hover:bg-indigo-100 text-slate-500 dark:text-slate-300 group-hover:text-indigo-600'}`}>
                           {mhs.nama.charAt(0)}
                         </div>
                         <div className="flex-1 min-w-0 pr-2">
                           <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                            <h3 className="font-bold text-slate-800 text-sm sm:text-base truncate max-w-full">{mhs.nama}</h3>
+                            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base truncate max-w-full">{mhs.nama}</h3>
                             {mhs._isAtRisk && (
                               <span className="shrink-0 flex items-center gap-1 bg-rose-100 text-rose-700 text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wide">
                                 <AlertCircle className="w-2.5 h-2.5" /> Perhatian
@@ -1160,24 +1160,24 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                           </div>
                           <p className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider truncate">{mhs.nim} • {mhs.prodi}</p>
                           {mhs.mitra && (
-                            <p className="text-[10px] sm:text-[11px] text-slate-500 flex items-center gap-1 mt-1 truncate">
+                            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-1 truncate">
                               <MapPin className="w-3 h-3 shrink-0" /> {mhs.mitra}
                             </p>
                           )}
                         </div>
                         <div className="flex flex-col items-end gap-1.5 shrink-0">
-                          <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-indigo-500 transition-colors" />
+                          <ChevronRight className="w-5 h-5 text-slate-300 dark:text-slate-600 group-hover:text-indigo-500 transition-colors" />
                           {totalPending > 0 && <span className="bg-amber-100 text-amber-700 text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-md">{totalPending} Antrean</span>}
                         </div>
                       </div>
 
                       {adaProgres && (
-                        <div className="mt-4 pt-4 border-t border-slate-50">
+                        <div className="mt-4 pt-4 border-t border-slate-50 dark:border-slate-700">
                           <div className="flex justify-between items-baseline mb-1.5">
                             <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 uppercase tracking-wide">Progres Jam Logbook</span>
-                            <span className={`text-[10px] sm:text-[11px] font-black ${mhs._isAtRisk ? 'text-rose-600' : 'text-indigo-600'}`}>{mhs.progressPercentage}%</span>
+                            <span className={`text-[10px] sm:text-[11px] font-black ${mhs._isAtRisk ? 'text-rose-600' : 'text-indigo-600 dark:text-indigo-400'}`}>{mhs.progressPercentage}%</span>
                           </div>
-                          <div className="w-full h-1.5 sm:h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 sm:h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-1000 ${mhs._isAtRisk ? 'bg-rose-500' : mhs.progressPercentage >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}`}
                               style={{ width: `${Math.min(100, mhs.progressPercentage)}%` }}
@@ -1196,7 +1196,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                           rel="noreferrer"
                           onClick={(e) => e.stopPropagation()}
                           className={`mt-4 flex items-center justify-center gap-2 w-full py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-all active:scale-95
-                            ${mhs._isAtRisk ? 'bg-rose-600 text-white hover:bg-rose-700 shadow-md shadow-rose-500/20' : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-200'}`}
+                            ${mhs._isAtRisk ? 'bg-rose-600 text-white hover:bg-rose-700 shadow-md shadow-rose-500/20' : 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'}`}
                         >
                           <FaWhatsapp className="w-4 h-4" />
                           {mhs._isAtRisk ? 'Ingatkan via WhatsApp' : 'Hubungi Mahasiswa'}

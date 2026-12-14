@@ -2582,7 +2582,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
 
 
               {confirmDeleteId === lb.id && (
-                <div className="absolute inset-0 bg-white/95 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-10 animate-in fade-in zoom-in-95 duration-200 rounded-[2rem]">
+                <div className="absolute inset-0 bg-white/95 dark:bg-slate-800/95 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-10 animate-in fade-in zoom-in-95 duration-200 rounded-[2rem]">
                   <p className="text-sm font-bold text-slate-800 dark:text-slate-100">Yakin hapus logbook ini?</p>
                   <div className="flex gap-2">
                     <button 
