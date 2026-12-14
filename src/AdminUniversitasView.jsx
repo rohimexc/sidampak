@@ -1169,39 +1169,39 @@ const MahasiswaTab = ({ token, showToast }) => {
     <div className="space-y-4">
       <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col gap-3">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400 dark:text-slate-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
           <input type="text" placeholder="Cari nama atau NIM (seluruh universitas)..." value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+            className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none" />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <div className="relative">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2">
+          <div className="relative w-full lg:w-auto">
             <select value={selectedTahun} onChange={e => setSelectedTahun(e.target.value)}
-              className="appearance-none pl-3 pr-8 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold outline-none cursor-pointer">
+              className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-900 dark:bg-indigo-600 text-white rounded-xl text-xs font-bold outline-none cursor-pointer">
               <option value="">Semua Tahun Ajaran</option>
               {tahunAjaranList.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
             <ChevronDown className="w-3.5 h-3.5 text-white absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-          <div className="relative">
+          <div className="relative w-full lg:w-auto">
             <select value={selectedFakultas} onChange={e => setSelectedFakultas(e.target.value)}
-              className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer max-w-[180px]">
+              className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer lg:max-w-[180px]">
               <option value="semua">Semua Fakultas</option>
               {fakultasOptions.map(f => <option key={f} value={f}>{f}</option>)}
             </select>
             <Building2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-          <div className="relative">
+          <div className="relative w-full lg:w-auto">
             <select value={selectedProdi} onChange={e => setSelectedProdi(e.target.value)}
-              className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer max-w-[180px]">
+              className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer lg:max-w-[180px]">
               <option value="semua">Semua Prodi</option>
               {prodiOptionsForFakultas.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
             <GraduationCap className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-          <div className="relative">
+          <div className="relative w-full lg:w-auto">
             <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
-              className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer">
+              className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
               <option value="semua">Semua Status Laporan</option>
               <option value="Disetujui">Disetujui</option>
               <option value="Menunggu Persetujuan Mentor">Menunggu Mentor</option>
@@ -1210,23 +1210,29 @@ const MahasiswaTab = ({ token, showToast }) => {
             </select>
             <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-          <button onClick={() => setOnlyAtRisk(v => !v)}
-            className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${onlyAtRisk ? 'bg-rose-600 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}>
-            <AlertCircle className="w-3.5 h-3.5" /> Perlu Perhatian {onlyAtRisk && <X className="w-3 h-3" />}
-          </button>
-          <button onClick={() => setOnlyMitraKosong(v => !v)}
-            className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${onlyMitraKosong ? 'bg-amber-500 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}>
-            <FileWarning className="w-3.5 h-3.5" /> Mitra Belum Diisi {onlyMitraKosong && <X className="w-3 h-3" />}
-          </button>
-          <button onClick={loadData} disabled={isLoading} title="Muat ulang data terbaru"
-            className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50">
-            {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          </button>
-          <button onClick={handleExportExcel} disabled={isExporting}
-            title="Export mencakup SEMUA halaman yang cocok filter, bukan cuma yang sedang tampil"
-            className="ml-auto flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-60">
-            {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Export{totalMahasiswa > 0 ? ` (${totalMahasiswa})` : ''}
-          </button>
+        </div>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+            <button onClick={() => setOnlyAtRisk(v => !v)}
+              className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${onlyAtRisk ? 'bg-rose-600 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}>
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">Perlu Perhatian</span> {onlyAtRisk && <X className="w-3 h-3 shrink-0" />}
+            </button>
+            <button onClick={() => setOnlyMitraKosong(v => !v)}
+              className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${onlyMitraKosong ? 'bg-amber-500 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}>
+              <FileWarning className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">Mitra Belum Diisi</span> {onlyMitraKosong && <X className="w-3 h-3 shrink-0" />}
+            </button>
+          </div>
+          <div className="flex items-center gap-2 sm:ml-auto">
+            <button onClick={loadData} disabled={isLoading} title="Muat ulang data terbaru"
+              className="p-2.5 sm:p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 shrink-0">
+              {isLoading ? <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" /> : <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+            </button>
+            <button onClick={handleExportExcel} disabled={isExporting}
+              title="Export mencakup SEMUA halaman yang cocok filter, bukan cuma yang sedang tampil"
+              className="flex-1 sm:flex-initial flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-60">
+              {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Export{totalMahasiswa > 0 ? ` (${totalMahasiswa})` : ''}
+            </button>
+          </div>
         </div>
         {isExporting && exportProgress && (
           <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
@@ -1387,26 +1393,26 @@ const MasterDataTab = ({ token, showToast }) => {
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-1 flex gap-1 border border-slate-100 dark:border-slate-700 flex-1">
+        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-1 flex gap-1 border border-slate-100 dark:border-slate-700 flex-1 min-w-0">
           {[['fakultas', 'Fakultas', Building2], ['prodi', 'Program Studi', GraduationCap], ['tahunajaran', 'Tahun Ajaran', BookOpen]].map(([key, label, Icon]) => (
             <button key={key} onClick={() => setSubTab(key)}
-              className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${subTab === key ? 'bg-slate-900 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
-              <Icon className="w-3.5 h-3.5" /> {label}
+              className={`flex-1 py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 min-w-0 ${subTab === key ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}>
+              <Icon className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{label}</span>
             </button>
           ))}
         </div>
         <button onClick={load} disabled={isLoading} title="Muat ulang data terbaru"
-          className="p-2 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm text-slate-600 dark:text-slate-300 rounded-2xl disabled:opacity-50 shrink-0">
+          className="p-2.5 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 shadow-sm text-slate-600 dark:text-slate-300 rounded-2xl disabled:opacity-50 shrink-0">
           {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
         </button>
       </div>
 
       {subTab === 'fakultas' && (
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-4">
-          <div className="flex gap-2 mb-4">
+          <div className="flex flex-col sm:flex-row gap-2 mb-4">
             <input value={newFakultas} onChange={e => setNewFakultas(e.target.value)} placeholder="Nama fakultas baru..."
-              className="flex-1 p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
-            <button onClick={handleAddFakultas} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"><Plus className="w-4 h-4" /> Tambah</button>
+              className="flex-1 p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button onClick={handleAddFakultas} className="px-4 py-3 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"><Plus className="w-4 h-4" /> Tambah</button>
           </div>
           <div className="space-y-2">
             {(Array.isArray(fakultasList) ? fakultasList : []).map((f, i) => {
@@ -1416,7 +1422,7 @@ const MasterDataTab = ({ token, showToast }) => {
                 <div key={id || i} className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 rounded-xl">
                   <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{nama}</span>
                   {id && (
-                    <button onClick={() => handleDeleteFakultas(id)} disabled={busyId === id} className="p-2 text-rose-500 hover:bg-rose-50 dark:bg-rose-900/30 rounded-lg disabled:opacity-50">
+                    <button onClick={() => handleDeleteFakultas(id)} disabled={busyId === id} className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg disabled:opacity-50">
                       {busyId === id ? <ButtonSpinner /> : <Trash2 className="w-4 h-4" />}
                     </button>
                   )}
@@ -1432,16 +1438,16 @@ const MasterDataTab = ({ token, showToast }) => {
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-4">
           <div className="flex flex-col sm:flex-row gap-2 mb-4">
             <input value={newProdiNama} onChange={e => setNewProdiNama(e.target.value)} placeholder="Nama prodi baru..."
-              className="flex-1 p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+              className="flex-1 p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500" />
             <select value={newProdiFakultas} onChange={e => setNewProdiFakultas(e.target.value)}
-              className="p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+              className="p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500">
               <option value="">Pilih Fakultas Induk...</option>
               {(Array.isArray(fakultasList) ? fakultasList : []).map((f, i) => {
                 const nama = typeof f === 'string' ? f : f.NamaFakultas;
                 return <option key={i} value={nama}>{nama}</option>;
               })}
             </select>
-            <button onClick={handleAddProdi} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shrink-0"><Plus className="w-4 h-4" /> Tambah</button>
+            <button onClick={handleAddProdi} className="px-4 py-3 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"><Plus className="w-4 h-4" /> Tambah</button>
           </div>
           <div className="space-y-2 max-h-[500px] overflow-y-auto">
             {(Array.isArray(prodiList) ? prodiList : []).map((p, i) => {
@@ -1452,7 +1458,7 @@ const MasterDataTab = ({ token, showToast }) => {
                 <div key={id || i} className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 rounded-xl">
                   <div className="min-w-0"><p className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{nama}</p><p className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{fakultas}</p></div>
                   {id && (
-                    <button onClick={() => handleDeleteProdi(id)} disabled={busyId === id} className="p-2 text-rose-500 hover:bg-rose-50 dark:bg-rose-900/30 rounded-lg disabled:opacity-50 shrink-0">
+                    <button onClick={() => handleDeleteProdi(id)} disabled={busyId === id} className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg disabled:opacity-50 shrink-0">
                       {busyId === id ? <ButtonSpinner /> : <Trash2 className="w-4 h-4" />}
                     </button>
                   )}
@@ -1465,17 +1471,17 @@ const MasterDataTab = ({ token, showToast }) => {
 
       {subTab === 'tahunajaran' && (
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-4">
-          <div className="flex gap-2 mb-4">
+          <div className="flex flex-col sm:flex-row gap-2 mb-4">
             <input value={newTahunAjaran} onChange={e => setNewTahunAjaran(e.target.value)} placeholder="Cth: TA 2026/2027 Ganjil"
-              className="flex-1 p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
-            <button onClick={handleAddTahunAjaran} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"><Plus className="w-4 h-4" /> Tambah</button>
+              className="flex-1 p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button onClick={handleAddTahunAjaran} className="px-4 py-3 sm:py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"><Plus className="w-4 h-4" /> Tambah</button>
           </div>
           <div className="space-y-2">
             {tahunAjaranList.map(t => (
               <div key={t.id} className="flex items-center justify-between bg-slate-50 dark:bg-slate-900 p-3 rounded-xl">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{t.label}</span>
-                  {t.aktif && <span className="text-[9px] font-bold uppercase bg-emerald-100 text-emerald-700 dark:text-emerald-400 px-2 py-1 rounded-lg shrink-0">Aktif</span>}
+                  {t.aktif && <span className="text-[9px] font-bold uppercase bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 px-2 py-1 rounded-lg shrink-0">Aktif</span>}
                 </div>
                 <div className="flex gap-1.5 shrink-0">
                   {!t.aktif && (
@@ -1483,7 +1489,7 @@ const MasterDataTab = ({ token, showToast }) => {
                       {busyId === t.id ? <ButtonSpinner /> : 'Jadikan Aktif'}
                     </button>
                   )}
-                  <button onClick={() => handleDeleteTahunAjaran(t.id)} disabled={busyId === t.id} className="p-2 text-rose-500 hover:bg-rose-50 dark:bg-rose-900/30 rounded-lg disabled:opacity-50">
+                  <button onClick={() => handleDeleteTahunAjaran(t.id)} disabled={busyId === t.id} className="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg disabled:opacity-50">
                     {busyId === t.id ? <ButtonSpinner /> : <Trash2 className="w-4 h-4" />}
                   </button>
                 </div>
@@ -2253,41 +2259,42 @@ const LogbookLaporanTab = ({ token, showToast }) => {
   return (
     <div className="space-y-4 pb-24">
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-1 flex gap-1 border border-slate-100 dark:border-slate-700">
-        <button onClick={() => setJenis('logbook')} className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${jenis === 'logbook' ? 'bg-slate-900 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Logbook</button>
-        <button onClick={() => setJenis('laporan')} className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${jenis === 'laporan' ? 'bg-slate-900 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Laporan Akhir</button>
+        <button onClick={() => setJenis('logbook')} className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${jenis === 'logbook' ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}>Logbook</button>
+        <button onClick={() => setJenis('laporan')} className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${jenis === 'laporan' ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}>Laporan Akhir</button>
       </div>
 
       <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col gap-3">
         <div className="relative">
-          <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400 dark:text-slate-500" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
           <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Cari nama atau NIM di halaman ini..."
-            className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+            className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500" />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <div className="relative">
-            <select value={selectedTahun} onChange={e => setSelectedTahun(e.target.value)} className="appearance-none pl-3 pr-8 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold outline-none cursor-pointer">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2 items-center">
+          <div className="relative w-full lg:w-auto">
+            <select value={selectedTahun} onChange={e => setSelectedTahun(e.target.value)} className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-900 dark:bg-indigo-600 text-white rounded-xl text-xs font-bold outline-none cursor-pointer">
               <option value="">Semua Tahun Ajaran</option>
               {tahunAjaranList.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
             <ChevronDown className="w-3.5 h-3.5 text-white absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-          <div className="relative">
-            <select value={selectedFakultas} onChange={e => setSelectedFakultas(e.target.value)} className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer max-w-[180px]">
+          <div className="relative w-full lg:w-auto">
+            <select value={selectedFakultas} onChange={e => setSelectedFakultas(e.target.value)} className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer lg:max-w-[180px]">
               <option value="semua">Semua Fakultas</option>
               {fakultasOptions.map(f => <option key={f} value={f}>{f}</option>)}
             </select>
             <Building2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-          <div className="relative">
-            <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer">
+          <div className="relative w-full lg:w-auto">
+            <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
               <option value="semua">Semua Status</option>
               {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
             <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
           <button onClick={load} disabled={isLoading} title="Muat ulang data terbaru"
-            className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50">
+            className="w-full sm:w-auto p-2.5 lg:p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 flex items-center justify-center gap-1.5 text-xs font-bold lg:ml-auto">
             {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            <span className="lg:hidden">Muat Ulang</span>
           </button>
         </div>
       </div>
@@ -2469,30 +2476,32 @@ export default function AdminUniversitasView() {
       <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: '', type: 'success' })} />
 
       <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 sm:px-8 pt-6 sm:pt-8 pb-4 sm:pb-6 shadow-xl border-b border-slate-800/50">
-        <div className="flex justify-between items-start gap-3">
-          <div className="min-w-0">
-            <p className="text-emerald-400 font-bold text-[9px] sm:text-[10px] tracking-widest uppercase mb-1 flex items-center gap-2"><Lock className="w-3 h-3 shrink-0" /> Admin Universitas</p>
-            <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight truncate">Halo, {session.nama}</h1>
+        <div className="max-w-5xl mx-auto w-full">
+          <div className="flex justify-between items-start gap-3">
+            <div className="min-w-0">
+              <p className="text-emerald-400 font-bold text-[10px] sm:text-xs tracking-widest uppercase mb-1 flex items-center gap-1.5"><Lock className="w-3 h-3 shrink-0" /> Admin Universitas</p>
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight truncate">Halo, {session.nama}</h1>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center" />
+              <button onClick={handleLogout} className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors" title="Keluar">
+                <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="bg-white/10 hover:bg-white/20 text-white" />
-            <button onClick={handleLogout} className="p-2.5 bg-white/10 hover:bg-white/20 rounded-2xl transition-colors" title="Keluar">
-              <LogOut className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
 
-        {/* Navigasi tab -- HANYA di layar desktop (lg ke atas). Di HP &
-            tablet, navigasi dipindah ke bottom navbar fixed (lihat di
-            bawah) supaya lebih mudah dijangkau ibu jari & tidak makan
-            tempat vertikal yang berharga di layar sempit. */}
-        <div className="hidden lg:flex gap-1 mt-6 overflow-x-auto pb-1">
-          {tabs.map(([key, label, Icon]) => (
-            <button key={key} onClick={() => setActiveTab(key)}
-              className={`shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${activeTab === key ? 'bg-white dark:bg-slate-800 text-slate-900' : 'bg-white/10 text-white hover:bg-white/20'}`}>
-              <Icon className="w-3.5 h-3.5" /> {label}
-            </button>
-          ))}
+          {/* Navigasi tab -- HANYA di layar desktop (lg ke atas). Di HP &
+              tablet, navigasi dipindah ke bottom navbar fixed (lihat di
+              bawah) supaya lebih mudah dijangkau ibu jari & tidak makan
+              tempat vertikal yang berharga di layar sempit. */}
+          <div className="hidden lg:flex gap-1.5 mt-6 overflow-x-auto pb-1">
+            {tabs.map(([key, label, Icon]) => (
+              <button key={key} onClick={() => setActiveTab(key)}
+                className={`shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${activeTab === key ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                <Icon className="w-3.5 h-3.5" /> {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

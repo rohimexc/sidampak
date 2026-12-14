@@ -732,7 +732,7 @@ export const api = {
       maxAgeMs: 10 * 60 * 1000,
     }),
   superAdminGenerateAdminAkses: async (token, { nama, role, scope, wa }) => {
-    const result = await apiPost('superAdminGenerateAdminAkses', { token, nama, role, scope, wa });
+    const result = await adminRequest('superAdminGenerateAdminAkses', { token, nama, role, scope, wa });
     cacheClearPrefix('superAdminAkses_');
     return result;
   },
@@ -747,7 +747,7 @@ export const api = {
   // "Kirim WA" harus dapat status terbaru (kalau akses baru saja
   // dicabut, harus langsung tahu, bukan dari cache yang mengira masih aktif).
   superAdminGetAdminAksesLink: (token, id) =>
-    apiGet('superAdminGetAdminAksesLink', { token, id }),
+    adminRequest('superAdminGetAdminAksesLink', { token, id }),
   // Mengisi/mengganti nomor WA satu baris AdminAkses (dipakai saat
   // "Kirim WA" diklik tapi nomornya belum pernah diisi).
   superAdminUpdateAdminAksesWa: async (token, id, wa) => {
@@ -770,16 +770,16 @@ export const api = {
   // password tidak pernah ditampilkan di listing mana pun, hanya sekali
   // di layar hasil.
   superAdminResetMahasiswaPassword: (token, nim) =>
-    apiPost('superAdminResetMahasiswaPassword', { token, nim }),
+    adminRequest('superAdminResetMahasiswaPassword', { token, nim }),
   // Reset password VERSI MANUAL -- admin mengetik sendiri NIM + password
   // baru (bukan digenerate acak seperti fungsi di atas). Dipakai tab
   // "Reset Sandi" di AdminUniversitasView.jsx. Backend
-  // (handleSuperAdminSetMahasiswaPassword_ di SuperAdmin.gs) menyimpan
+  // (handleSuperAdminUpdateEntities di sidampak-admin) menyimpan
   // password APA ADANYA (plaintext, konsisten dengan skema kolom
   // Mahasiswa.Password yang sudah ada) -- sama seperti fungsi reset
   // acak di atas, TIDAK perlu bersihkan cache apa pun.
   superAdminSetMahasiswaPassword: (token, nim, newPassword) =>
-    apiPost('superAdminSetMahasiswaPassword', { token, nim, newPassword }),
+    adminRequest('superAdminSetMahasiswaPassword', { token, nim, newPassword }),
   superAdminUpdateMentor: async (token, { email, nama, jabatan, wa, namaMitra }) => {
     const result = await adminRequest('superAdminUpdateMentor', { token, email, nama, jabatan, wa, namaMitra });
     cacheClearPrefix('superAdminData_');
@@ -808,13 +808,13 @@ export const api = {
   // saat ini (buildDplToken_ di backend) -- memanggil ini berkali-kali
   // TANPA rotate menghasilkan link yang SAMA, bukan link baru.
   superAdminGetDplReviewerLink: (token, nuptk) =>
-    apiGet('superAdminGetDplReviewerLink', { token, nuptk }),
+    adminRequest('superAdminGetDplReviewerLink', { token, nuptk }),
   // "Ganti" token -- BEDA dari fungsi di atas: ini benar-benar mencabut
   // SEMUA link lama DPL tsb (ganti TokenSalt-nya di backend) dan
   // mengembalikan link BARU. Butuh kolom "TokenSalt" di tabel Dosen --
   // lihat catatan di handleSuperAdminRotateDplToken_ (SuperAdmin.gs).
   superAdminRotateDplToken: (token, nuptk) =>
-    apiPost('superAdminRotateDplToken', { token, nuptk }),
+    adminRequest('superAdminRotateDplToken', { token, nuptk }),
 
   // --- Manajemen Logbook & Laporan lintas universitas (ubah status
   // massal -- dipilih satu-satu ATAU seluruh hasil filter) ---

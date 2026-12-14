@@ -68,6 +68,14 @@ async function buildAdminToken(key, payload) {
   return `${payloadPart}.${sigPart}`;
 }
 
+async function buildDplMagicLink(reviewerKey, nuptk, salt) {
+  const payload = `dpl:${String(nuptk).trim()}:${String(salt || "")}`;
+  const sigBuffer = await crypto.subtle.sign("HMAC", reviewerKey, new TextEncoder().encode(payload));
+  const sigPart = base64UrlEncodeBytes(new Uint8Array(sigBuffer));
+  const token = base64UrlEncodeBytes(new TextEncoder().encode(`${payload}:${sigPart}`));
+  return `https://sidampak.my.id/?token=${encodeURIComponent(token)}`;
+}
+
 async function parseAdminToken(key, token) {
   if (!token || typeof token !== "string") {
     throw new AdminError("Token kosong.", "INVALID_TOKEN");
@@ -854,10 +862,63 @@ async function handleMasterCrud(db, key, body, action) {
   }
 }
 
-async function handleSuperAdminUpdateEntities(db, key, body, action) {
+async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewerKey) {
   await verifySuperAdminToken(db, key, body.token);
   const now = new Date().toISOString();
 
+  if (action === "superAdminGenerateAdminAkses") {
+    const nama = body.nama ? String(body.nama).trim() : "";
+    const role = body.role;
+    const scope = body.scope ? String(body.scope).trim() : "";
+    const wa = body.wa ? String(body.wa).trim() : "";
+    if (role !== "koprodi" && role !== "admin_fakultas") {
+      throw new AdminError('Role harus "koprodi" atau "admin_fakultas".', "VALIDATION");
+    }
+    if (!nama || !scope) {
+      throw new AdminError("Nama dan scope (prodi/fakultas) wajib diisi.", "VALIDATION");
+    }
+    const id = `ADM_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    result(await db.from("AdminAkses").insert({
+      ID: id,
+      Nama: nama,
+      Role: role,
+      Scope: scope,
+      WhatsApp: wa,
+      DibuatPada: now,
+    }));
+    const token = await buildAdminToken(key, { role, scope, nama, id });
+    const link = `https://sidampak.my.id/admin.html?token=${encodeURIComponent(token)}`;
+    return { id, link };
+  }
+  if (action === "superAdminGetAdminAksesLink") {
+    if (!body.id) throw new AdminError("ID wajib diisi.", "VALIDATION");
+    const r = result(await db.from("AdminAkses").select("ID,Nama,Role,Scope,WhatsApp").eq("ID", body.id).maybeSingle());
+    if (!r) throw new AdminError("Akses tidak ditemukan (mungkin sudah dicabut).", "NOT_FOUND");
+    const token = await buildAdminToken(key, { role: r.Role, scope: r.Scope, nama: r.Nama, id: r.ID });
+    const link = `https://sidampak.my.id/admin.html?token=${encodeURIComponent(token)}`;
+    return { id: r.ID, nama: r.Nama, role: r.Role, scope: r.Scope, wa: r.WhatsApp, link };
+  }
+  if (action === "superAdminGetDplReviewerLink") {
+    const nuptk = String(body.nuptk || "").trim();
+    if (!nuptk) throw new AdminError("NUPTK wajib diisi.", "VALIDATION");
+    const d = result(await db.from("Dosen").select("NUPTK,Nama,WhatsApp,TokenSalt").eq("NUPTK", nuptk).maybeSingle());
+    if (!d) throw new AdminError("Dosen tidak ditemukan.", "NOT_FOUND");
+    const reviewerKey = await getReviewerKey();
+    const link = await buildDplMagicLink(reviewerKey, d.NUPTK, d.TokenSalt || "");
+    return { nuptk: d.NUPTK, nama: d.Nama, wa: d.WhatsApp, link };
+  }
+  if (action === "superAdminRotateDplToken") {
+    const nuptk = String(body.nuptk || "").trim();
+    if (!nuptk) throw new AdminError("NUPTK wajib diisi.", "VALIDATION");
+    const newSalt = `SALT_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const d = result(
+      await db.from("Dosen").update({ TokenSalt: newSalt, DiperbaruiPada: now }).eq("NUPTK", nuptk).select("NUPTK,Nama,WhatsApp,TokenSalt").maybeSingle(),
+    );
+    if (!d) throw new AdminError("Dosen tidak ditemukan.", "NOT_FOUND");
+    const reviewerKey = await getReviewerKey();
+    const link = await buildDplMagicLink(reviewerKey, d.NUPTK, d.TokenSalt || "");
+    return { nuptk: d.NUPTK, nama: d.Nama, wa: d.WhatsApp, link };
+  }
   if (action === "superAdminRevokeAdminAkses") {
     if (!body.id) throw new AdminError("ID akses wajib diisi.", "VALIDATION");
     const deleted = result(await db.from("AdminAkses").delete().eq("ID", body.id).select("ID"));
@@ -905,10 +966,48 @@ async function handleSuperAdminUpdateEntities(db, key, body, action) {
     if (!updated) throw new AdminError("Dosen tidak ditemukan.", "NOT_FOUND");
     return updated;
   }
+  if (action === "superAdminResetMahasiswaPassword") {
+    const nim = String(body.nim || "").trim();
+    if (!nim) throw new AdminError("NIM wajib diisi.", "VALIDATION");
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    const newPassword = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+    const updated = result(
+      await db.from("Mahasiswa").update({ Password: newPassword, DiperbaruiPada: now }).eq("NIM", nim).select("NIM").maybeSingle(),
+    );
+    if (!updated) throw new AdminError("Mahasiswa tidak ditemukan.", "NOT_FOUND");
+    return { nim: updated.NIM, newPassword };
+  }
+  if (action === "superAdminSetMahasiswaPassword") {
+    const nim = String(body.nim || "").trim();
+    const newPassword = body.newPassword ? String(body.newPassword) : "";
+    if (!nim) throw new AdminError("NIM wajib diisi.", "VALIDATION");
+    if (!newPassword || newPassword.length < 6) {
+      throw new AdminError("Kata sandi baru minimal 6 karakter.", "VALIDATION");
+    }
+    const updated = result(
+      await db.from("Mahasiswa").update({ Password: newPassword, DiperbaruiPada: now }).eq("NIM", nim).select("NIM").maybeSingle(),
+    );
+    if (!updated) throw new AdminError(`Mahasiswa dengan NIM "${nim}" tidak ditemukan.`, "NOT_FOUND");
+    return { nim: updated.NIM };
+  }
 }
 
-export function createAdminHandler(db, secret, supabaseUrl, anonKey) {
+export function createAdminHandler(db, secret, supabaseUrl, anonKey, reviewerSecret) {
   let keyPromise;
+  let reviewerKeyPromise;
+  async function getReviewerKey() {
+    if (!reviewerSecret) throw new Error("REVIEWER_TOKEN_SECRET belum disetel.");
+    reviewerKeyPromise ??= crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(reviewerSecret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    return await reviewerKeyPromise;
+  }
   function response(value, status = 200) {
     return Response.json(value, { status, headers: cors });
   }
@@ -990,12 +1089,18 @@ export function createAdminHandler(db, secret, supabaseUrl, anonKey) {
         case "superAdminDeleteTahunAjaran":
           data = await handleMasterCrud(db, key, body, body.action);
           break;
+        case "superAdminGenerateAdminAkses":
+        case "superAdminGetAdminAksesLink":
+        case "superAdminGetDplReviewerLink":
+        case "superAdminRotateDplToken":
         case "superAdminRevokeAdminAkses":
         case "superAdminUpdateAdminAksesWa":
         case "superAdminUpdateMahasiswa":
         case "superAdminUpdateMentor":
         case "superAdminUpdateDosen":
-          data = await handleSuperAdminUpdateEntities(db, key, body, body.action);
+        case "superAdminResetMahasiswaPassword":
+        case "superAdminSetMahasiswaPassword":
+          data = await handleSuperAdminUpdateEntities(db, key, body, body.action, getReviewerKey);
           break;
         default:
           throw new AdminError("Aksi admin tidak dikenali: " + body.action, "VALIDATION");

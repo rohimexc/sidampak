@@ -12,4 +12,5 @@ Deno.serve(createAdminHandler(
   Deno.env.get("ADMIN_TOKEN_SECRET"),
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  Deno.env.get("REVIEWER_TOKEN_SECRET"),
 ));

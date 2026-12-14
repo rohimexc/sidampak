@@ -1104,40 +1104,42 @@ export default function AdminFakultasView({ adminToken }) {
       <div className="w-full max-w-5xl">
 
         {/* HEADER */}
-        <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 sm:px-8 pt-8 sm:pt-10 pb-8 shadow-xl relative overflow-hidden border-b border-slate-800/50">
+        <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 sm:px-8 pt-6 sm:pt-8 pb-8 shadow-xl relative overflow-hidden border-b border-slate-800/50">
           <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl"></div>
-          <div className="flex justify-between items-start gap-3 relative">
-            <div className="min-w-0">
-              <p className="text-emerald-400 font-bold text-[10px] tracking-widest uppercase mb-1 flex items-center gap-2">
+          <div className="relative space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-emerald-400 font-bold text-[10px] sm:text-xs tracking-widest uppercase flex items-center gap-1.5 whitespace-nowrap">
                 <Lock className="w-3 h-3 shrink-0" /> Akses Aman (Token)
               </p>
-              <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight truncate">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button onClick={() => setShowSelfProfile(true)} title="Edit profil saya (Nama & WA)"
+                  className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors">
+                  <User className="w-4 h-4 sm:w-5 sm:h-5" />
+                </button>
+                {isAdminFakultas && (
+                  <button onClick={() => setShowKoprodiManagement(true)} title="Kelola Koprodi"
+                    className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors">
+                    <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </button>
+                )}
+                {isAdminFakultas && (
+                  <button onClick={() => setShowDosenManagement(true)} title="Kelola Data Dosen"
+                    className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors">
+                    <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </button>
+                )}
+                <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center" />
+              </div>
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">
                 {isAdminFakultas ? 'Portal Admin Fakultas' : 'Portal Koordinator Program Studi'}
               </h1>
               {scopeInfo?.nama && (
-                <p className="text-sm text-slate-300 mt-1 truncate">
+                <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
                   Halo, <span className="font-bold text-white">{scopeInfo.nama}</span> — <span className="font-bold text-white">{scopeInfo.scopeName}</span>
                 </p>
               )}
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button onClick={() => setShowSelfProfile(true)} title="Edit profil saya (Nama & WA)"
-                className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-2xl transition-colors">
-                <User className="w-5 h-5" />
-              </button>
-              {isAdminFakultas && (
-                <button onClick={() => setShowKoprodiManagement(true)} title="Kelola Koprodi"
-                  className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-2xl transition-colors">
-                  <Users className="w-5 h-5" />
-                </button>
-              )}
-              {isAdminFakultas && (
-                <button onClick={() => setShowDosenManagement(true)} title="Kelola Data Dosen"
-                  className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-2xl transition-colors">
-                  <GraduationCap className="w-5 h-5" />
-                </button>
-              )}
-              <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="bg-white/10 hover:bg-white/20 text-white" />
             </div>
           </div>
 
@@ -1169,20 +1171,20 @@ export default function AdminFakultasView({ adminToken }) {
         <div className="p-4 sm:p-6">
           <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col gap-3">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400 dark:text-slate-500" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-slate-500" />
               <input
                 type="text"
                 placeholder="Cari nama, NIM, atau mitra..."
-                className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none"
                 value={searchTerm}
                 onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
               />
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <div className="relative">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2">
+              <div className="relative w-full lg:w-auto">
                 <select
-                  className="appearance-none pl-3 pr-8 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold outline-none cursor-pointer"
+                  className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-900 dark:bg-indigo-600 text-white rounded-xl text-xs font-bold outline-none cursor-pointer"
                   value={selectedTahun}
                   onChange={e => { setSelectedTahun(e.target.value); setCurrentPage(1); }}
                 >
@@ -1192,9 +1194,9 @@ export default function AdminFakultasView({ adminToken }) {
               </div>
 
               {isAdminFakultas && (
-                <div className="relative">
+                <div className="relative w-full lg:w-auto">
                   <select
-                    className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer"
+                    className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
                     value={selectedProdi}
                     onChange={e => { setSelectedProdi(e.target.value); setCurrentPage(1); }}
                   >
@@ -1205,9 +1207,9 @@ export default function AdminFakultasView({ adminToken }) {
                 </div>
               )}
 
-              <div className="relative">
+              <div className="relative w-full lg:w-auto">
                 <select
-                  className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer"
+                  className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
                   value={statusFilter}
                   onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }}
                 >
@@ -1220,9 +1222,9 @@ export default function AdminFakultasView({ adminToken }) {
                 <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              <div className="relative">
+              <div className="relative w-full lg:w-auto">
                 <select
-                  className="appearance-none pl-3 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold outline-none cursor-pointer max-w-[180px]"
+                  className="w-full appearance-none pl-3 pr-8 py-2.5 lg:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer lg:max-w-[190px]"
                   value={jenisProgramFilter}
                   onChange={e => { setJenisProgramFilter(e.target.value); setCurrentPage(1); }}
                 >
@@ -1231,81 +1233,89 @@ export default function AdminFakultasView({ adminToken }) {
                 </select>
                 <BookOpen className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
+            </div>
 
-              <button
-                onClick={() => { setOnlyAtRisk(v => !v); setCurrentPage(1); }}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${onlyAtRisk ? 'bg-rose-600 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}
-              >
-                <AlertCircle className="w-3.5 h-3.5" /> Perlu Perhatian
-                {onlyAtRisk && <X className="w-3 h-3" />}
-              </button>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+                <button
+                  onClick={() => { setOnlyAtRisk(v => !v); setCurrentPage(1); }}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${onlyAtRisk ? 'bg-rose-600 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Perlu Perhatian</span>
+                  {onlyAtRisk && <X className="w-3 h-3 shrink-0" />}
+                </button>
 
-              <button
-                onClick={() => { setOnlyMitraKosong(v => !v); setCurrentPage(1); }}
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${onlyMitraKosong ? 'bg-amber-500 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}
-              >
-                <FileWarning className="w-3.5 h-3.5" /> Mitra Belum Diisi
-                {onlyMitraKosong && <X className="w-3 h-3" />}
-              </button>
+                <button
+                  onClick={() => { setOnlyMitraKosong(v => !v); setCurrentPage(1); }}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${onlyMitraKosong ? 'bg-amber-500 text-white' : 'bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}
+                >
+                  <FileWarning className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Mitra Belum Diisi</span>
+                  {onlyMitraKosong && <X className="w-3 h-3 shrink-0" />}
+                </button>
+              </div>
 
-              <button
-                onClick={() => loadData(selectedTahun)}
-                disabled={isLoading}
-                title="Muat ulang data terbaru"
-                className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50"
-              >
-                {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-              </button>
+              <div className="flex items-center gap-2 sm:ml-auto">
+                <button
+                  onClick={() => loadData(selectedTahun)}
+                  disabled={isLoading}
+                  title="Muat ulang data terbaru"
+                  className="p-2.5 sm:p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl disabled:opacity-50 shrink-0"
+                >
+                  {isLoading ? <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin" /> : <RefreshCw className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+                </button>
 
-              <button
-                onClick={handleExportExcel}
-                disabled={isExporting || filteredData.length === 0}
-                className="ml-auto flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-60"
-              >
-                {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                Export ({filteredData.length})
-              </button>
+                <button
+                  onClick={handleExportExcel}
+                  disabled={isExporting || filteredData.length === 0}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-colors disabled:opacity-60"
+                >
+                  {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  Export ({filteredData.length})
+                </button>
+              </div>
             </div>
 
             {/* Filter Mitra & DPL -- searchable (datalist HTML: ketik
                 sebagian nama, saran muncul otomatis dari data yang ada,
                 filternya jalan sebagai "contains", tidak wajib exact match). */}
-            <div className="flex flex-wrap gap-2 pt-1">
-              <div className="relative flex-1 min-w-[160px]">
-                <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                 <input
                   type="text"
                   list="datalist-filter-mitra"
                   placeholder="Filter by Mitra..."
                   value={mitraFilter}
                   onChange={e => { setMitraFilter(e.target.value); setCurrentPage(1); }}
-                  className="w-full pl-8 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full pl-8 pr-8 py-2.5 sm:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <datalist id="datalist-filter-mitra">
                   {mitraOptions.map(mo => <option key={mo} value={mo} />)}
                 </datalist>
                 {mitraFilter && (
-                  <button onClick={() => { setMitraFilter(''); setCurrentPage(1); }} className="absolute right-2.5 top-2.5 text-slate-400 dark:text-slate-500 hover:text-slate-600">
+                  <button onClick={() => { setMitraFilter(''); setCurrentPage(1); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-600">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
 
-              <div className="relative flex-1 min-w-[160px]">
-                <GraduationCap className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+              <div className="relative">
+                <GraduationCap className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                 <input
                   type="text"
                   list="datalist-filter-dpl"
                   placeholder="Filter by DPL..."
                   value={dplFilter}
                   onChange={e => { setDplFilter(e.target.value); setCurrentPage(1); }}
-                  className="w-full pl-8 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full pl-8 pr-8 py-2.5 sm:py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-indigo-500"
                 />
                 <datalist id="datalist-filter-dpl">
                   {dplOptions.map(dp => <option key={dp} value={dp} />)}
                 </datalist>
                 {dplFilter && (
-                  <button onClick={() => { setDplFilter(''); setCurrentPage(1); }} className="absolute right-2.5 top-2.5 text-slate-400 dark:text-slate-500 hover:text-slate-600">
+                  <button onClick={() => { setDplFilter(''); setCurrentPage(1); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-600">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -1334,10 +1344,10 @@ export default function AdminFakultasView({ adminToken }) {
             <div className="flex justify-between items-center mt-5 bg-white dark:bg-slate-800 p-3 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400 pl-2">Hal {currentPage}/{totalPages} • {filteredData.length} data</span>
               <div className="flex gap-1">
-                <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 bg-slate-50 dark:bg-slate-900 rounded-lg disabled:opacity-40">
+                <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg disabled:opacity-40">
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 bg-slate-50 dark:bg-slate-900 rounded-lg disabled:opacity-40">
+                <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg disabled:opacity-40">
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
