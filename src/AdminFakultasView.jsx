@@ -1114,44 +1114,44 @@ export default function AdminFakultasView({ adminToken }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex justify-center">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: '', type: 'success' })} />
-      <div className="w-full max-w-5xl">
 
-        {/* HEADER */}
-        <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 sm:px-8 pt-6 sm:pt-8 pb-8 shadow-xl relative overflow-hidden border-b border-slate-800/50">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl"></div>
-          <div className="relative space-y-3">
+      {/* APP HEADER BANNER — konsisten dengan Dashboard Mahasiswa */}
+      <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-indigo-900 text-white rounded-b-[2.5rem] px-6 pt-6 sm:pt-8 pb-8 shadow-xl relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl mix-blend-screen pointer-events-none"></div>
+        <div className="max-w-5xl mx-auto w-full relative z-10">
+          <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-emerald-400 font-bold text-[10px] sm:text-xs tracking-widest uppercase flex items-center gap-1.5 whitespace-nowrap">
-                <Lock className="w-3 h-3 shrink-0" /> Akses Aman (Token)
+              <p className="text-indigo-200 font-bold text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 whitespace-nowrap">
+                <Lock className="w-3 h-3 shrink-0 text-emerald-400" /> Akses Aman (Token)
               </p>
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button onClick={() => setShowSelfProfile(true)} title="Edit profil saya (Nama & WA)"
-                  className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors">
+                  className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all">
                   <User className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
                 {isAdminFakultas && (
                   <button onClick={() => setShowKoprodiManagement(true)} title="Kelola Koprodi"
-                    className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors">
+                    className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all">
                     <Users className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
                 )}
                 {isAdminFakultas && (
                   <button onClick={() => setShowDosenManagement(true)} title="Kelola Data Dosen"
-                    className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors">
+                    className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all">
                     <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
                 )}
-                <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center" />
+                <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all" />
               </div>
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug">
                 {isAdminFakultas ? 'Portal Admin Fakultas' : 'Portal Koordinator Program Studi'}
               </h1>
               {scopeInfo?.nama && (
-                <p className="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                <p className="text-xs sm:text-sm text-indigo-200 mt-1 leading-relaxed">
                   Halo, <span className="font-bold text-white">{scopeInfo.nama}</span> — <span className="font-bold text-white">{scopeInfo.scopeName}</span>
                 </p>
               )}
@@ -1159,12 +1159,15 @@ export default function AdminFakultasView({ adminToken }) {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-            <StatCard icon={Users} value={summary.total} label="Mahasiswa" tone="bg-white/10 border-white/10 text-white" />
-            <StatCard icon={CheckCircle} value={summary.laporanDisetujui} label="Laporan OK" tone="bg-emerald-500/20 border-emerald-500/30 text-emerald-300" />
-            <StatCard icon={Clock} value={summary.logbookPending} label="Logbook Pending" tone="bg-amber-500/20 border-amber-500/30 text-amber-300" />
-            <StatCard icon={AlertCircle} value={summary.perluPerhatian} label="Perlu Perhatian" tone="bg-rose-500/20 border-rose-500/30 text-rose-300" />
+            <StatCard icon={Users} value={summary.total} label="Mahasiswa" tone="bg-white/10 border-white/15 text-white backdrop-blur-md" />
+            <StatCard icon={CheckCircle} value={summary.laporanDisetujui} label="Laporan OK" tone="bg-emerald-500/20 border-emerald-400/30 text-emerald-200 backdrop-blur-md" />
+            <StatCard icon={Clock} value={summary.logbookPending} label="Logbook Pending" tone="bg-amber-500/20 border-amber-400/30 text-amber-200 backdrop-blur-md" />
+            <StatCard icon={AlertCircle} value={summary.perluPerhatian} label="Perlu Perhatian" tone="bg-rose-500/20 border-rose-400/30 text-rose-200 backdrop-blur-md" />
           </div>
         </div>
+      </div>
+
+      <div className="w-full max-w-5xl mx-auto">
 
         {/* BANNER PERLU PERHATIAN */}
         {summary.perluPerhatian > 0 && !onlyAtRisk && (

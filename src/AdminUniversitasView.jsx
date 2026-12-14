@@ -2479,20 +2479,23 @@ export default function AdminUniversitasView() {
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: '', type: 'success' })} />
 
-      <div className="bg-slate-900 dark:bg-slate-950 text-white px-4 sm:px-8 pt-6 sm:pt-8 pb-4 sm:pb-6 shadow-xl border-b border-slate-800/50">
-        <div className="max-w-5xl mx-auto w-full">
-          <div className="flex justify-between items-start gap-3">
-            <div className="min-w-0">
-              <p className="text-emerald-400 font-bold text-[10px] sm:text-xs tracking-widest uppercase mb-1 flex items-center gap-1.5"><Lock className="w-3 h-3 shrink-0" /> Admin Universitas</p>
-              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight truncate">Halo, {session.nama}</h1>
-            </div>
+      {/* APP HEADER BANNER — konsisten dengan Dashboard Mahasiswa */}
+      <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-indigo-900 text-white rounded-b-[2.5rem] px-6 pt-6 sm:pt-8 pb-6 sm:pb-7 shadow-xl relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl mix-blend-screen pointer-events-none"></div>
+        <div className="max-w-5xl mx-auto w-full relative z-10">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <p className="text-indigo-200 font-bold text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 whitespace-nowrap">
+              <Lock className="w-3 h-3 shrink-0 text-emerald-400" /> Admin Universitas
+            </p>
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-xl sm:rounded-2xl flex items-center justify-center" />
-              <button onClick={handleLogout} className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center transition-colors" title="Keluar">
+              <ThemeToggle mode={themeMode} onToggle={toggleTheme} className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 hover:bg-white/20 text-white backdrop-blur-md border border-white/20 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all" />
+              <button onClick={handleLogout} className="w-9 h-9 sm:w-11 sm:h-11 bg-rose-500/25 hover:bg-rose-500/80 text-rose-100 hover:text-white backdrop-blur-md border border-rose-400/30 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all" title="Keluar">
                 <LogOut className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </div>
           </div>
+
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug">Halo, {session.nama}</h1>
 
           {/* Navigasi tab -- HANYA di layar desktop (lg ke atas). Di HP &
               tablet, navigasi dipindah ke bottom navbar fixed (lihat di
@@ -2501,7 +2504,7 @@ export default function AdminUniversitasView() {
           <div className="hidden lg:flex gap-1.5 mt-6 overflow-x-auto pb-1">
             {tabs.map(([key, label, Icon]) => (
               <button key={key} onClick={() => setActiveTab(key)}
-                className={`shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${activeTab === key ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                className={`shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors ${activeTab === key ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm' : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'}`}>
                 <Icon className="w-3.5 h-3.5" /> {label}
               </button>
             ))}
