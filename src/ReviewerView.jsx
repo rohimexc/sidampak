@@ -845,23 +845,16 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
         <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
         
         <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-              <img src="/untad.png" alt="Logo UNTAD" className="h-10 sm:h-12 w-auto object-contain shrink-0" />
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg sm:text-2xl font-black tracking-widest text-white">SIDAMPAK</span>
-                  <span className="hidden sm:inline-block text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full">Portal Reviewer</span>
-                </div>
-                {reviewerInfo?.nama && (
-                  <p className="text-xs sm:text-sm text-slate-300 truncate">
-                    Halo, {reviewerInfo.role === 'dpl' ? 'Bapak/Ibu Dosen' : 'Bapak/Ibu'} <span className="font-bold text-white">{reviewerInfo.nama}</span>
-                  </p>
-                )}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+              <img src="/untad.png" alt="Logo UNTAD" className="h-9 sm:h-11 w-auto object-contain shrink-0" />
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <span className="text-lg sm:text-2xl font-black tracking-widest text-white">SIDAMPAK</span>
+                <span className="text-[10px] sm:text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 sm:px-2.5 py-0.5 rounded-full whitespace-nowrap">Portal Reviewer</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -870,7 +863,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 }}
                 disabled={isLoadingQueue}
                 title="Muat ulang antrean terbaru"
-                className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors active:scale-95 disabled:opacity-50"
+                className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center transition-colors active:scale-95 disabled:opacity-50"
               >
                 <RefreshCw className={`w-4 h-4 sm:w-5 sm:h-5 ${isLoadingQueue ? 'animate-spin' : ''}`} />
               </button>
@@ -878,19 +871,28 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 type="button"
                 onClick={toggleTheme}
                 title={themeMode === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
-                className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors active:scale-95"
+                className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center transition-colors active:scale-95"
               >
                 {themeMode === 'dark' ? <Sun className="w-4 h-4 sm:w-5 sm:h-5" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5" />}
               </button>
               <button
                 onClick={() => setShowHelpModal(true)}
                 title="Status Logbook & Laporan"
-                className="p-2.5 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors active:scale-95"
+                className="w-9 h-9 sm:w-10 sm:h-10 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center transition-colors active:scale-95"
               >
                 <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </div>
           </div>
+
+          {reviewerInfo?.nama && (
+            <div className="mt-3 pt-3 border-t border-white/10">
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Halo, {reviewerInfo.role === 'dpl' ? 'Bapak/Ibu Dosen' : 'Bapak/Ibu'}{' '}
+                <span className="font-bold text-white break-words">{reviewerInfo.nama}</span>
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
