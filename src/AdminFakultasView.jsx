@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Lock, Users, FileText, BookOpen, Clock, CheckCircle, AlertCircle,
   Download, Search, Loader2, Filter, ChevronDown, ChevronLeft, ChevronRight,
@@ -6,7 +6,6 @@ import {
   Sun, Moon, ArrowUp, Pencil, Check, User, Plus
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
-import * as XLSX from 'xlsx';
 
 import { api, theme } from './api'; // lihat catatan kontrak backend di bagian bawah file ini
 import { useDelayedLoading, TopPreloaderBar, AdminFakultasSkeleton, DetailModalSkeleton } from './LoadingSkeletons';
@@ -862,6 +861,8 @@ export default function AdminFakultasView({ adminToken }) {
 
   const toggleTheme = () => setThemeMode(prev => (prev === 'dark' ? 'light' : 'dark'));
 
+  const skipNextTahunFetchRef = useRef(false);
+
   const loadData = useCallback(async (tahunAjaranId) => {
     if (!hasToken) { setIsLoading(false); return; }
     let gotCacheHit = false;
@@ -875,6 +876,11 @@ export default function AdminFakultasView({ adminToken }) {
         setTahunAjaranList(cached.tahunAjaranList || []);
         setProdiOptions(cached.prodiOptions || []);
         setMahasiswaList(cached.mahasiswa || []);
+        const resolvedTahun = cached.selectedTahunId || cached.tahunAjaranAktifId;
+        if (!tahunAjaranId && resolvedTahun) {
+          skipNextTahunFetchRef.current = true;
+          setSelectedTahun(resolvedTahun);
+        }
         setIsLoading(false);
       },
     });
@@ -888,8 +894,10 @@ export default function AdminFakultasView({ adminToken }) {
       setTahunAjaranList(data.tahunAjaranList || []);
       setProdiOptions(data.prodiOptions || []);
       setMahasiswaList(data.mahasiswa || []);
-      if (!tahunAjaranId && data.tahunAjaranAktifId) {
-        setSelectedTahun(data.tahunAjaranAktifId);
+      const resolvedTahun = data.selectedTahunId || data.tahunAjaranAktifId;
+      if (!tahunAjaranId && resolvedTahun) {
+        skipNextTahunFetchRef.current = true;
+        setSelectedTahun(resolvedTahun);
       }
     } catch (err) {
       if (!gotCacheHit) setLoadError(err.message || 'Gagal memuat data. Cek kembali tautan akses Anda.');
@@ -898,7 +906,13 @@ export default function AdminFakultasView({ adminToken }) {
     }
   }, [hasToken, adminToken]);
 
-  useEffect(() => { loadData(selectedTahun); }, [selectedTahun, loadData]);
+  useEffect(() => {
+    if (skipNextTahunFetchRef.current) {
+      skipNextTahunFetchRef.current = false;
+      return;
+    }
+    loadData(selectedTahun);
+  }, [selectedTahun, loadData]);
 
   const isAdminFakultas = scopeInfo?.role === 'admin_fakultas';
 
@@ -968,9 +982,10 @@ export default function AdminFakultasView({ adminToken }) {
   // EXPORT EXCEL — 3 sheet: Data Mahasiswa (semua field), Detail
   // Mata Kuliah (breakdown per-matkul), Rekap Prodi.
   // -------------------------------------------------------------
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     setIsExporting(true);
     try {
+      const XLSX = await import('xlsx');
       const tahunLabel = tahunAjaranList.find(t => t.id === selectedTahun)?.label || 'Semua';
 
       const sheetMahasiswa = filteredData.map(m => ({

@@ -242,23 +242,30 @@ async function handleLogin(db, key, supabaseUrl, anonKey, body) {
 
 async function handleGetAdminFakultasData(db, key, body) {
   const tokenInfo = await verifyAdminAksesToken(db, key, body.token);
-  const tahunAjaranId = body.tahunAjaranId || "";
   const scopeColumn = tokenInfo.role === "koprodi" ? "Prodi" : "Fakultas";
 
-  const [mahasiswaRows, tahunAjaranRows, tahunAjaranAktifId] = await Promise.all([
-    readRows(db, "Mahasiswa", (q) => {
-      let query = q.eq(scopeColumn, tokenInfo.scope);
-      if (tahunAjaranId) query = query.eq("TahunAjaranID", tahunAjaranId);
-      return query;
-    }),
+  const [tahunAjaranRows, tahunAjaranAktifId] = await Promise.all([
     readRows(db, "TahunAjaran", (q) => q, "ID,NamaTahunAjaran"),
     getActiveTahunAjaranId(db),
   ]);
+
+  const effectiveTahunId = body.tahunAjaranId || tahunAjaranAktifId || "";
+  const mahasiswaRows = await readRows(
+    db,
+    "Mahasiswa",
+    (q) => {
+      let query = q.eq(scopeColumn, tokenInfo.scope);
+      if (effectiveTahunId) query = query.eq("TahunAjaranID", effectiveTahunId);
+      return query;
+    },
+    "NIM,Nama,WhatsApp,Email,Prodi,Fakultas,TahunAjaranID",
+  );
 
   const summary = await fetchSummaryInputsForMahasiswa(db, mahasiswaRows);
   return {
     scope: { role: tokenInfo.role, nama: tokenInfo.nama, wa: tokenInfo.wa, scopeName: tokenInfo.scope },
     tahunAjaranAktifId,
+    selectedTahunId: effectiveTahunId,
     tahunAjaranList: tahunAjaranRows.map((r) => ({ id: r.ID, label: r.NamaTahunAjaran })),
     prodiOptions: summary.prodiOptions,
     mahasiswa: summary.mahasiswa,

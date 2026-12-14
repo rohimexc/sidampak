@@ -7,7 +7,6 @@ import {
   Eye, EyeOff, RefreshCw, Mail, Sun, Moon, Menu
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
-import * as XLSX from 'xlsx';
 
 import { api, theme } from './api'; // lihat catatan kontrak backend di bagian bawah file ini
 import {
@@ -1100,7 +1099,10 @@ const MahasiswaTab = ({ token, showToast }) => {
     setIsExporting(true);
     setExportProgress('Menyiapkan export...');
     try {
-      const exportData = await fetchAllMatchingForExport();
+      const [exportData, XLSX] = await Promise.all([
+        fetchAllMatchingForExport(),
+        import('xlsx'),
+      ]);
       setExportProgress('Menyusun berkas Excel...');
 
       const tahunLabel = tahunAjaranList.find(t => t.id === selectedTahun)?.label || 'Semua';
@@ -2443,6 +2445,9 @@ export default function AdminUniversitasView() {
       .then((data) => {
         setRingkasanData(data || null);
         setFakultasOptions(data?.fakultasOptions || []);
+        // Prefetch ringan untuk tab berikutnya agar perpindahan tab instan
+        api.getSuperAdminMeta(session.token).catch(() => {});
+        api.getSuperAdminData(session.token, { page: 1, pageSize: 50 }).catch(() => {});
       })
       .catch((err) => {
         if (String(err.message || '').toLowerCase().includes('sesi') || String(err.message || '').includes('INVALID_TOKEN')) {

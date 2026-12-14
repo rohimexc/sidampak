@@ -79,9 +79,17 @@ async function reviewerRequest(action, payload) {
 }
 
 async function adminRequest(action, payload) {
-  const { data, error } = await supabase.functions.invoke('sidampak-admin', {
+  let lastResult = await supabase.functions.invoke('sidampak-admin', {
     body: { action, ...payload },
   });
+  // Retry 1x jika terjadi gangguan transport/jaringan sesaat (mis. ERR_QUIC_PROTOCOL_ERROR)
+  if (lastResult.error) {
+    await new Promise((r) => setTimeout(r, 300));
+    lastResult = await supabase.functions.invoke('sidampak-admin', {
+      body: { action, ...payload },
+    });
+  }
+  const { data, error } = lastResult;
   if (error) throw new Error('Gagal menghubungi layanan admin.');
   if (!data?.ok) throw new Error(data?.message || 'Permintaan admin gagal.');
   return data.data;
