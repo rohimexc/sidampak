@@ -1925,6 +1925,8 @@ function handleSendReminder_(body) {
   const mhsFound = findRowByColumn_('Mahasiswa', 'NIM', nim);
   if (!mhsFound) return errorResponse_('Profil mahasiswa belum ditemukan.', 'NOT_FOUND');
   const mahasiswaNama = mhsFound.rowData.Nama || nim;
+  const mhsEmailNorm = normalizeEmailForCompare_(mhsFound.rowData.Email);
+  const mhsWaNorm = normalizeWaForCompare_(mhsFound.rowData.WhatsApp);
 
   const pembimbingFound = findRowByColumn_('Pembimbing', 'NIM', nim);
   const mentorEmail = pembimbingFound ? (pembimbingFound.rowData.MentorEmail || '') : '';
@@ -1953,6 +1955,29 @@ function handleSendReminder_(body) {
       allSkipped: false,
       message: 'Saat ini belum ada logbook atau laporan yang berstatus Menunggu Persetujuan Mentor maupun DPL.'
     });
+  }
+
+  // Keamanan: cegah kebocoran tautan review jika kontak Mentor/DPL sama dengan Mahasiswa.
+  if (includeMentor && mentorEmail) {
+    const mentorWaRaw = (mentorFound && mentorFound.rowData.WhatsApp) || '';
+    if ((mhsEmailNorm && normalizeEmailForCompare_(mentorEmail) === mhsEmailNorm) ||
+        (mhsWaNorm && normalizeWaForCompare_(mentorWaRaw) === mhsWaNorm)) {
+      return errorResponse_(
+        'Keamanan: Email atau nomor WhatsApp Mentor sama dengan data pribadi Mahasiswa. Silakan perbaiki di Profil sebelum mengirim reminder.',
+        'CONFLICT'
+      );
+    }
+  }
+  if (includeDpl && dplNuptk) {
+    const dplWaRaw = (dosenFound && dosenFound.rowData.WhatsApp) || '';
+    const dplEmailRaw = (dosenFound && dosenFound.rowData.Email) || '';
+    if ((mhsEmailNorm && normalizeEmailForCompare_(dplEmailRaw) === mhsEmailNorm) ||
+        (mhsWaNorm && normalizeWaForCompare_(dplWaRaw) === mhsWaNorm)) {
+      return errorResponse_(
+        'Keamanan: Email atau nomor WhatsApp DPL sama dengan data pribadi Mahasiswa. Silakan perbaiki data profil atau hubungi admin.',
+        'CONFLICT'
+      );
+    }
   }
 
   const channels = [];
@@ -2011,8 +2036,19 @@ function handleSendReminder_(body) {
     const magicLink = buildReviewerMagicLink_(ch.token);
     let sendResult;
     if (ch.type === 'wa') {
+      if (!canSendDailyWa_()) {
+        return {
+          role: ch.role, nama: ch.nama, type: ch.type, target: ch.target,
+          cooldownKey: ch.cooldownKey,
+          success: false, skipped: true, dailyLimitReached: true,
+          error: 'Kuota aman harian WhatsApp bot (maks. ' + WA_DAILY_LIMIT_ + ' pesan/hari) telah habis untuk hari ini. Pengiriman dialihkan ke Email atau silakan coba lagi besok.'
+        };
+      }
       const message = buildReminderMessage_(ch.nama, mahasiswaNama, nim, magicLink);
       sendResult = sendWhatsApp_(ch.target, message);
+      if (sendResult.success) {
+        incrementDailyWaCount_();
+      }
     } else {
       const html = buildReminderEmailHtml_(ch.nama, mahasiswaNama, nim, magicLink);
       sendResult = sendEmail_(ch.target, 'Logbook Menunggu Review - SIDAMPAK', html);
@@ -2039,14 +2075,17 @@ function handleSendReminder_(body) {
 
   const anySuccess = successResults.length > 0;
   const allSkipped = results.every(function (r) { return r.skipped; });
+  const dailyLimitReached = results.some(function (r) { return r.dailyLimitReached; });
   const failedResults = results.filter(function (r) { return !r.success && !r.skipped; });
-  const skippedResults = results.filter(function (r) { return r.skipped; });
+  const cooldownSkipped = results.filter(function (r) { return r.skipped && !r.dailyLimitReached; });
 
   let message = '';
   if (anySuccess) {
     message = 'Reminder berhasil dikirim melalui ' +
       successResults.map(function (r) { return (r.type === 'wa' ? 'WhatsApp' : 'Email') + ' (' + r.role + ')'; }).join(', ') +
       ' pada ' + formatWitaDateTime_(now) + '. Pengiriman ulang dapat dilakukan setelah 3×24 jam, yaitu pada ' + formatWitaDateTime_(next72h) + '.';
+  } else if (allSkipped && dailyLimitReached && cooldownSkipped.length === 0) {
+    message = 'Kuota harian WhatsApp bot (' + WA_DAILY_LIMIT_ + ' pesan/hari) telah habis untuk hari ini. Silakan coba lagi besok.';
   } else if (allSkipped) {
     message = 'Semua tujuan sudah dikirimi reminder dalam 3×24 jam terakhir.';
   } else {
@@ -2056,7 +2095,10 @@ function handleSendReminder_(body) {
   if (failedResults.length > 0 && anySuccess) {
     message += ' Sebagian gagal dikirim (' + failedResults.map(function (r) { return r.role + ' ' + (r.type === 'wa' ? 'WhatsApp' : 'Email'); }).join(', ') + ').';
   }
-  if (skippedResults.length > 0 && anySuccess) {
+  if (dailyLimitReached && anySuccess) {
+    message += ' Pengiriman WhatsApp tidak dilakukan karena kuota harian bot (' + WA_DAILY_LIMIT_ + ' pesan/hari) hari ini sudah habis (terkirim via Email).';
+  }
+  if (cooldownSkipped.length > 0 && anySuccess) {
     message += ' Sebagian dilewati karena masih masa jeda 3×24 jam.';
   }
 
@@ -2064,6 +2106,7 @@ function handleSendReminder_(body) {
     results: results,
     anySuccess: anySuccess,
     allSkipped: allSkipped,
+    dailyLimitReached: dailyLimitReached,
     sentAt: now.toISOString(),
     sentAtLabel: formatWitaDateTime_(now),
     message: message
@@ -2076,11 +2119,65 @@ function buildReviewerMagicLink_(token) {
   return FRONTEND_BASE_URL_ + '/?token=' + encodeURIComponent(token);
 }
 
+const WA_DAILY_LIMIT_ = 50;
+
+function getTodayWitaDateKey_() {
+  return Utilities.formatDate(new Date(), 'Asia/Makassar', 'yyyy-MM-dd');
+}
+
+function canSendDailyWa_() {
+  try {
+    const key = 'WA_DAILY_QUOTA_' + getTodayWitaDateKey_();
+    const val = Number(PropertiesService.getScriptProperties().getProperty(key) || '0');
+    return val < WA_DAILY_LIMIT_;
+  } catch (e) {
+    return true;
+  }
+}
+
+function incrementDailyWaCount_() {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(3000);
+    const props = PropertiesService.getScriptProperties();
+    const key = 'WA_DAILY_QUOTA_' + getTodayWitaDateKey_();
+    const current = Number(props.getProperty(key) || '0');
+    props.setProperty(key, String(current + 1));
+  } catch (e) {
+    Logger.log('incrementDailyWaCount_ error: ' + e);
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
+  }
+}
+
+function normalizeEmailForCompare_(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function normalizeWaForCompare_(wa) {
+  let digits = String(wa || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.indexOf('0') === 0) digits = '62' + digits.slice(1);
+  else if (digits.indexOf('8') === 0) digits = '62' + digits;
+  return digits;
+}
+
 function buildReminderMessage_(targetNama, mahasiswaNama, nim, magicLink) {
-  return 'Halo Bapak/Ibu ' + targetNama + ',\n\n' +
-    'Mahasiswa bimbingan Anda, *' + mahasiswaNama + '* (' + nim + ') memiliki Logbook MBKM Kampus Berdampak yang menunggu untuk direview.\n\n' +
-    'Silakan klik tautan aman berikut untuk meninjau tanpa perlu login:\n' + magicLink + '\n\n' +
-    'Terima kasih.';
+  const mhsLabel = '*' + mahasiswaNama + '* (' + nim + ')';
+  const templates = [
+    'Halo Bapak/Ibu ' + targetNama + ',\n\nMahasiswa bimbingan Anda, ' + mhsLabel + ' memiliki Logbook MBKM Kampus Berdampak yang menunggu untuk direview.\n\nSilakan klik tautan aman berikut untuk meninjau tanpa perlu login:\n' + magicLink + '\n\nTerima kasih.',
+    'Selamat pagi/siang Bapak/Ibu ' + targetNama + '.\n\nIzin menginformasikan bahwa mahasiswa bimbingan ' + mhsLabel + ' telah mengirim logbook kegiatan MBKM untuk ditinjau.\n\nAkses peninjauan (tanpa login):\n' + magicLink + '\n\nAtas perhatiannya kami ucapkan terima kasih.',
+    'Yth. Bapak/Ibu ' + targetNama + ',\n\nTerdapat entri Logbook MBKM Kampus Berdampak dari ' + mhsLabel + ' yang saat ini menunggu persetujuan Bapak/Ibu.\n\nTautan review langsung:\n' + magicLink + '\n\nTerima kasih atas bimbingannya.',
+    'Assalamu\'alaikum/Salam sejahtera Bapak/Ibu ' + targetNama + '.\n\nMahasiswa bimbingan atas nama ' + mhsLabel + ' baru saja mengajukan logbook MBKM untuk direview.\n\nSilakan buka tautan berikut untuk melakukan peninjauan:\n' + magicLink + '\n\nHormat kami, Tim SIDAMPAK.',
+    'Halo Bapak/Ibu ' + targetNama + '.\n\nMohon kesediaan Bapak/Ibu untuk meninjau aktivitas logbook MBKM dari mahasiswa bimbingan ' + mhsLabel + '.\n\nLink review (otomatis masuk tanpa login):\n' + magicLink + '\n\nTerima kasih banyak.',
+    'Permisi Bapak/Ibu ' + targetNama + ',\n\nKami sampaikan pengingat peninjauan Logbook MBKM milik mahasiswa ' + mhsLabel + '.\n\nTautan akses reviewer:\n' + magicLink + '\n\nTerima kasih atas kerja samanya.',
+    'Kepada Yth. Bapak/Ibu ' + targetNama + ',\n\nAda aktivitas Logbook Kampus Berdampak dari ' + mhsLabel + ' yang perlu persetujuan Bapak/Ibu.\n\nKlik tautan aman di bawah ini untuk melihat detailnya:\n' + magicLink + '\n\nTerima kasih.',
+    'Salam hormat Bapak/Ibu ' + targetNama + '.\n\nLogbook MBKM mahasiswa bimbingan ' + mhsLabel + ' sudah siap untuk diperiksa dan disetujui.\n\nSilakan lanjutkan melalui tautan berikut:\n' + magicLink + '\n\nTerima kasih.',
+    'Halo Bapak/Ibu ' + targetNama + ',\n\nPengingat review: mahasiswa ' + mhsLabel + ' sedang menunggu tanggapan Bapak/Ibu pada Logbook MBKM.\n\nTinjau langsung lewat tautan ini:\n' + magicLink + '\n\nSemoga sehat selalu, terima kasih.',
+    'Yth. Bapak/Ibu ' + targetNama + '.\n\nDimohon berkenan meninjau logbook/laporan MBKM dari mahasiswa bimbingan ' + mhsLabel + '.\n\nLink review tanpa login:\n' + magicLink + '\n\nTerima kasih atas waktunya.'
+  ];
+  const idx = Math.floor(Math.random() * templates.length);
+  return templates[idx];
 }
 
 function buildReminderEmailHtml_(targetNama, mahasiswaNama, nim, magicLink) {

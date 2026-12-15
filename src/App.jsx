@@ -2296,20 +2296,59 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
     [logbooks],
   );
 
+  const normWa = (v) => {
+    let d = String(v || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.startsWith('0')) d = '62' + d.slice(1);
+    else if (d.startsWith('8')) d = '62' + d;
+    return d;
+  };
+  const normEmail = (v) => String(v || '').trim().toLowerCase();
+
+  const reminderContactConflict = useMemo(() => {
+    const mhsWa = normWa(profile?.wa);
+    const mhsEmail = normEmail(profile?.email);
+    if (
+      (mhsWa && normWa(profile?.mentorWa) === mhsWa) ||
+      (mhsEmail && normEmail(profile?.mentorEmail) === mhsEmail)
+    ) {
+      return 'Keamanan: Nomor WhatsApp atau Email Mentor tidak boleh sama dengan data pribadi Anda. Perbaiki di Profil sebelum mengirim reminder.';
+    }
+    if (
+      (mhsWa && normWa(profile?.dplWa) === mhsWa) ||
+      (mhsEmail && normEmail(profile?.dplEmail) === mhsEmail)
+    ) {
+      return 'Keamanan: Nomor WhatsApp atau Email DPL tidak boleh sama dengan data pribadi Anda. Perbaiki data Profil atau hubungi admin.';
+    }
+    return '';
+  }, [profile]);
+
   const openReminderModal = () => {
-    setReminderModal({ isOpen: true, targetRole: 'auto', result: null, error: '' });
+    setReminderModal({ isOpen: true, targetRole: 'auto', result: null, error: reminderContactConflict });
   };
 
   const handleSendReminder = async (targetRole = reminderModal.targetRole || 'auto') => {
+    if (reminderContactConflict) {
+      setReminderModal(prev => ({ ...prev, error: reminderContactConflict }));
+      showToast(reminderContactConflict, 'error');
+      return;
+    }
     setIsReminding(true);
     setReminderModal(prev => ({ ...prev, error: '' }));
     try {
       const result = await api.sendReminder(profile.nim, targetRole);
       setReminderModal(prev => ({ ...prev, result, error: '' }));
       if (result?.anySuccess) {
-        showToast('Reminder berhasil dikirim.', 'success');
+        showToast(
+          result?.dailyLimitReached
+            ? 'Terkirim via Email (kuota harian WhatsApp bot 50 pesan/hari telah habis).'
+            : 'Reminder berhasil dikirim.',
+          result?.dailyLimitReached ? 'warning' : 'success',
+        );
       } else if (result?.noPending) {
         showToast('Belum ada logbook/laporan yang menunggu persetujuan.', 'warning');
+      } else if (result?.allSkipped && result?.dailyLimitReached) {
+        showToast('Kuota harian WhatsApp bot (50 pesan/hari) telah habis untuk hari ini.', 'warning');
       } else if (result?.allSkipped) {
         showToast('Reminder sudah pernah dikirim dalam 3×24 jam terakhir.', 'warning');
       } else {
@@ -3045,11 +3084,11 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
                       return (
                         <div key={idx} className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-3.5 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
                           <p className="font-bold flex items-center gap-1.5 mb-1">
-                            <Clock className="w-4 h-4 text-amber-600 shrink-0" /> {r.role} • {via} Sudah Pernah Dikirim
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" /> {r.role} • {via} {r.dailyLimitReached ? 'Kuota Harian Habis' : 'Sudah Pernah Dikirim'}
                           </p>
                           <p>
                             {r.error || 'Sudah dikirimi reminder dalam 3×24 jam terakhir.'}
-                            {r.sisaJam ? ` (sekitar ${r.sisaJam} jam lagi)` : ''}
+                            {!r.dailyLimitReached && r.sisaJam ? ` (sekitar ${r.sisaJam} jam lagi)` : ''}
                           </p>
                         </div>
                       );
@@ -3080,7 +3119,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
               </button>
               <button
                 type="button"
-                disabled={isReminding || (!profile.mentorEmail && !profile.dplNuptk)}
+                disabled={isReminding || !!reminderContactConflict || (!profile.mentorEmail && !profile.dplNuptk)}
                 onClick={() => handleSendReminder(reminderModal.targetRole)}
                 className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60"
               >
