@@ -31,5 +31,9 @@ DROP POLICY IF EXISTS "Allow public read active timeline" ON public."TimelineKeg
 CREATE POLICY "Allow public read active timeline"
   ON public."TimelineKegiatan"
   FOR SELECT
-  TO anon
+  TO anon, authenticated
   USING ("Aktif" = true);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT ON TABLE public."TimelineKegiatan" TO anon, authenticated;
+GRANT ALL ON TABLE public."TimelineKegiatan" TO service_role;

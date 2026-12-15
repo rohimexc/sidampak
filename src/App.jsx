@@ -4,7 +4,7 @@ import {
   CheckCircle, AlertCircle, Plus, ChevronLeft, LogOut, 
   Search, Calendar, Send, Info, Bell, X, ChevronRight,
   TrendingUp, Activity, Pencil, Trash2, Download, Printer, ArrowUpDown, Filter, Loader2,
-  Sun, Moon, Home, PhoneCallIcon, Eye, EyeOff, RefreshCw
+  Sun, Moon, Home, PhoneCallIcon, Eye, EyeOff, RefreshCw, HelpCircle
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 
@@ -2112,6 +2112,98 @@ const matchesLogbookStatusFilter = (lb, filterId) => {
   return true;
 };
 
+const STATUS_HELP_ITEMS_ = [
+  { no: 1, badges: ['Draf'], desc: 'Logbook atau Laporan masih dalam tahap pengerjaan.', points: ['Hanya dapat dilihat oleh Mahasiswa.', 'Belum dapat dilihat oleh Mentor maupun DPL.'] },
+  { no: 2, badges: ['Menunggu Persetujuan Mentor'], desc: 'Logbook atau Laporan telah dikirim dan sedang menunggu persetujuan dari Mentor.', points: ['Akan muncul di sisi Mentor pada tab Antrean Review.', 'Mentor juga dapat melihat Logbook atau Laporan mahasiswa tertentu melalui tab Mahasiswa, kemudian memilih mahasiswa bimbingannya.'] },
+  { no: 3, badges: ['Menunggu Persetujuan DPL'], desc: 'Logbook atau Laporan telah melalui tahap persetujuan Mentor dan sedang menunggu persetujuan dari DPL.', points: ['Akan muncul di sisi DPL pada tab Antrean Review.', 'DPL juga dapat melihat Logbook atau Laporan mahasiswa tertentu melalui tab Mahasiswa, kemudian memilih mahasiswa bimbingannya.'] },
+  { no: 4, badges: ['Disetujui'], desc: 'Logbook atau Laporan telah selesai melalui seluruh proses persetujuan.', points: ['Sudah disetujui oleh Mentor dan DPL.', 'Tidak ada tindakan lebih lanjut yang perlu dilakukan.'] },
+  { no: 5, badges: ['Revisi Mentor', 'Revisi DPL'], desc: 'Logbook atau Laporan perlu diperbaiki berdasarkan masukan dari Mentor atau DPL.', points: ['Data yang berstatus Revisi akan hilang dari Antrean Review.', 'Logbook atau Laporan akan kembali ke sisi Mahasiswa untuk diperbaiki dan dikirim ulang.'] }
+];
+
+const StatusHelpModal = ({ onClose }) => (
+  <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex flex-col justify-end sm:justify-center sm:items-center sm:p-6 transition-all duration-300">
+    <div className="bg-white dark:bg-slate-800 rounded-t-[2rem] sm:rounded-[2rem] max-h-[90vh] w-full sm:max-w-lg md:max-w-xl flex flex-col shadow-2xl animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-8 duration-300 relative overflow-hidden">
+      <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800">
+        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+          <HelpCircle className="w-5 h-5 text-indigo-500 shrink-0" /> Status Logbook dan Laporan
+        </h3>
+        <button onClick={onClose} className="p-1.5 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 rounded-xl transition-colors shrink-0">
+          <X className="w-4 h-4 text-slate-500 dark:text-slate-300" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4 custom-scrollbar">
+        <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
+          Logbook dan Laporan memiliki 5 status, yaitu:
+        </p>
+
+        <div className="space-y-6">
+          {STATUS_HELP_ITEMS_.map(item => (
+            <div key={item.no}>
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-sm">
+                  {item.no}
+                </span>
+                {item.badges.map(b => (
+                  <span key={b} className={`text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wider ${getStatusBadgeClass(b)}`}>
+                    {b}
+                  </span>
+                ))}
+              </div>
+              <p className="text-sm text-slate-700 dark:text-slate-200 font-medium leading-relaxed mb-1.5 break-words">{item.desc}</p>
+              <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1">
+                {item.points.map((pt, i) => <li key={i} className="break-words">{pt}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="h-px bg-slate-100 dark:bg-slate-700 my-6" />
+
+        <h4 className="text-base font-extrabold text-slate-800 dark:text-slate-100 mb-4">Catatan Penting</h4>
+
+        <div className="space-y-5">
+          <div>
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">1. Jika Mahasiswa Tidak Mengisi Data Mentor</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
+              Jika Mahasiswa mengosongkan data Mentor pada profil, maka Logbook dan Laporan tidak akan melalui tahap verifikasi Mentor. Alurnya langsung menuju tahap verifikasi DPL.
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">2. Pengisian Logbook Harian</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words mb-2">
+              Mahasiswa dapat memilih salah satu cara berikut:
+            </p>
+            <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1 mb-2">
+              <li className="break-words">Opsi 1: Membuat 1 Logbook yang berisi beberapa kegiatan dalam satu hari.</li>
+              <li className="break-words">Opsi 2: Membuat beberapa Logbook, dengan setiap Logbook berisi 1 kegiatan.</li>
+            </ul>
+            <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl p-3.5 mt-3">
+              <p className="text-sm text-indigo-700 dark:text-indigo-300 leading-relaxed break-words font-medium">
+                💡 Saran: Gunakan Opsi 1 untuk menghemat penggunaan penyimpanan sistem dan mempermudah rekapitulasi.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">3. Pengiriman Reminder ke Mentor / DPL</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
+              Gunakan tombol <b>Reminder</b> di bagian Logbook Terbaru untuk mengirimkan tautan review ke Mentor atau DPL (maksimal 1 kali per 3 × 24 jam per pembimbing).
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-700 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
+        <button onClick={onClose} className="w-full py-3.5 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white font-bold rounded-xl text-sm transition-colors active:scale-[0.98]">
+          Mengerti & Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+);
+
 // 4. Dashboard View
 const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, localDraftsList: localDraftsProp, timelineList = [], onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, onRefresh, themeMode, onToggleTheme }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -2120,6 +2212,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   const [logbookFilter, setLogbookFilter] = useState('semua');
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const [showAllTimeline, setShowAllTimeline] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
 
   // Menghitung semua jam asalkan statusnya BUKAN 'Draf'
   const mkProgress = useMemo(() => {
@@ -2302,6 +2395,16 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
                 onToggle={onToggleTheme} 
                 className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all"
               />
+
+              {/* Tombol Bantuan Status Logbook & Laporan */}
+              <button
+                type="button"
+                onClick={() => setShowHelpModal(true)}
+                title="Status Logbook & Laporan"
+                className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
 
               {/* Tombol Profil */}
               <button 
@@ -2993,6 +3096,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         onClose={() => setLightbox({ images: [], index: -1 })}
         onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
       />
+      {showHelpModal && <StatusHelpModal onClose={() => setShowHelpModal(false)} />}
     </div>
   );
 };
