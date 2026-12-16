@@ -2164,18 +2164,45 @@ function normalizeWaForCompare_(wa) {
 
 function buildReminderMessage_(targetNama, mahasiswaNama, nim, magicLink) {
   const mhsLabel = '*' + mahasiswaNama + '* (' + nim + ')';
+
   const templates = [
-    'Halo Bapak/Ibu ' + targetNama + ',\n\nMahasiswa bimbingan Anda, ' + mhsLabel + ' memiliki Logbook MBKM Kampus Berdampak yang menunggu untuk direview.\n\nSilakan klik tautan aman berikut untuk meninjau tanpa perlu login:\n' + magicLink + '\n\nTerima kasih.',
-    'Selamat pagi/siang Bapak/Ibu ' + targetNama + '.\n\nIzin menginformasikan bahwa mahasiswa bimbingan ' + mhsLabel + ' telah mengirim logbook kegiatan MBKM untuk ditinjau.\n\nAkses peninjauan (tanpa login):\n' + magicLink + '\n\nAtas perhatiannya kami ucapkan terima kasih.',
-    'Yth. Bapak/Ibu ' + targetNama + ',\n\nTerdapat entri Logbook MBKM Kampus Berdampak dari ' + mhsLabel + ' yang saat ini menunggu persetujuan Bapak/Ibu.\n\nTautan review langsung:\n' + magicLink + '\n\nTerima kasih atas bimbingannya.',
-    'Assalamu\'alaikum/Salam sejahtera Bapak/Ibu ' + targetNama + '.\n\nMahasiswa bimbingan atas nama ' + mhsLabel + ' baru saja mengajukan logbook MBKM untuk direview.\n\nSilakan buka tautan berikut untuk melakukan peninjauan:\n' + magicLink + '\n\nHormat kami, Tim SIDAMPAK.',
-    'Halo Bapak/Ibu ' + targetNama + '.\n\nMohon kesediaan Bapak/Ibu untuk meninjau aktivitas logbook MBKM dari mahasiswa bimbingan ' + mhsLabel + '.\n\nLink review (otomatis masuk tanpa login):\n' + magicLink + '\n\nTerima kasih banyak.',
-    'Permisi Bapak/Ibu ' + targetNama + ',\n\nKami sampaikan pengingat peninjauan Logbook MBKM milik mahasiswa ' + mhsLabel + '.\n\nTautan akses reviewer:\n' + magicLink + '\n\nTerima kasih atas kerja samanya.',
-    'Kepada Yth. Bapak/Ibu ' + targetNama + ',\n\nAda aktivitas Logbook Kampus Berdampak dari ' + mhsLabel + ' yang perlu persetujuan Bapak/Ibu.\n\nKlik tautan aman di bawah ini untuk melihat detailnya:\n' + magicLink + '\n\nTerima kasih.',
-    'Salam hormat Bapak/Ibu ' + targetNama + '.\n\nLogbook MBKM mahasiswa bimbingan ' + mhsLabel + ' sudah siap untuk diperiksa dan disetujui.\n\nSilakan lanjutkan melalui tautan berikut:\n' + magicLink + '\n\nTerima kasih.',
-    'Halo Bapak/Ibu ' + targetNama + ',\n\nPengingat review: mahasiswa ' + mhsLabel + ' sedang menunggu tanggapan Bapak/Ibu pada Logbook MBKM.\n\nTinjau langsung lewat tautan ini:\n' + magicLink + '\n\nSemoga sehat selalu, terima kasih.',
-    'Yth. Bapak/Ibu ' + targetNama + '.\n\nDimohon berkenan meninjau logbook/laporan MBKM dari mahasiswa bimbingan ' + mhsLabel + '.\n\nLink review tanpa login:\n' + magicLink + '\n\nTerima kasih atas waktunya.'
+    'Halo Bapak/Ibu ' + targetNama + ',\n\n' +
+    'Kami ingin menginformasikan bahwa terdapat logbook MBKM Kampus Berdampak dari mahasiswa bimbingan Bapak/Ibu, ' + mhsLabel + ', yang perlu ditinjau.\n\n' +
+    'Bapak/Ibu dapat melakukan peninjauan melalui tautan berikut (tanpa perlu login):\n' +
+    magicLink + '\n\n' +
+    'Terima kasih.',
+
+    'Yth. Bapak/Ibu ' + targetNama + ',\n\n' +
+    'Mahasiswa bimbingan Bapak/Ibu, ' + mhsLabel + ', telah mengirimkan logbook kegiatan MBKM Kampus Berdampak untuk ditinjau.\n\n' +
+    'Silakan melakukan review melalui tautan berikut:\n' +
+    magicLink + '\n\n' +
+    'Tautan tersebut dapat diakses tanpa perlu login. Terima kasih.',
+
+    'Halo Bapak/Ibu ' + targetNama + ',\n\n' +
+    'Izin menyampaikan bahwa logbook kegiatan MBKM Kampus Berdampak milik mahasiswa ' + mhsLabel + ' saat ini menunggu peninjauan dari Bapak/Ibu.\n\n' +
+    'Untuk melihat dan meninjau logbook tersebut, silakan akses tautan berikut:\n' +
+    magicLink + '\n\n' +
+    'Terima kasih atas perhatian Bapak/Ibu.',
+
+    'Yth. Bapak/Ibu ' + targetNama + ',\n\n' +
+    'Kami menyampaikan pengingat terkait logbook MBKM Kampus Berdampak yang telah diajukan oleh mahasiswa bimbingan Bapak/Ibu, ' + mhsLabel + '.\n\n' +
+    'Mohon kesediaan Bapak/Ibu untuk melakukan peninjauan melalui tautan berikut (akses langsung tanpa login):\n' +
+    magicLink + '\n\n' +
+    'Terima kasih.',
+
+    'Halo Bapak/Ibu ' + targetNama + ',\n\n' +
+    'Terdapat logbook kegiatan MBKM Kampus Berdampak dari mahasiswa ' + mhsLabel + ' yang masih menunggu review.\n\n' +
+    'Mohon kesediaan Bapak/Ibu untuk meninjaunya melalui tautan berikut:\n' +
+    magicLink + '\n\n' +
+    'Terima kasih atas waktu dan perhatian Bapak/Ibu.',
+
+    'Yth. Bapak/Ibu ' + targetNama + ',\n\n' +
+    'Sebagai pengingat, logbook MBKM Kampus Berdampak dari mahasiswa bimbingan Bapak/Ibu, ' + mhsLabel + ', telah tersedia dan perlu ditinjau.\n\n' +
+    'Silakan membuka tautan berikut untuk melakukan peninjauan tanpa perlu login:\n' +
+    magicLink + '\n\n' +
+    'Terima kasih.'
   ];
+
   const idx = Math.floor(Math.random() * templates.length);
   return templates[idx];
 }

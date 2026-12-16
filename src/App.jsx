@@ -2291,7 +2291,7 @@ const StatusHelpModal = ({ onClose, panduanContent }) => {
 };
 
 // 4. Dashboard View
-const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, localDraftsList: localDraftsProp, timelineList = [], panduanContent = null, onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, onRefresh, themeMode, onToggleTheme }) => {
+const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading, laporanAkhir = null, localDraftsList: localDraftsProp, timelineList = [], panduanContent = null, onNewLogbook, onEditProfile, onLogout, showToast, onEditLogbook, onDeleteLogbook, onEditLocalDraft, onDiscardLocalDraft, onViewLaporan, onViewAllLogs, onRefresh, themeMode, onToggleTheme }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [isReminding, setIsReminding] = useState(false);
@@ -2696,6 +2696,31 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           </div>
         )}
 
+        {(laporanAkhir?.status || '').includes('Revisi') && (
+          <div className="mb-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-[1.75rem] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-900/50 flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-rose-900 dark:text-rose-200">
+                  Laporan Akhir perlu diperbaiki ({laporanAkhir.status})
+                </p>
+                <p className="text-xs font-medium text-rose-700 dark:text-rose-300/90 mt-0.5">
+                  {laporanAkhir.catatanRevisi ? `Catatan: "${laporanAkhir.catatanRevisi}"` : 'Reviewer mengembalikan Laporan Akhir Anda untuk diperbaiki.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onViewLaporan}
+              className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors shrink-0 self-start sm:self-center"
+            >
+              Perbaiki Laporan
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
           {visibleTimeline.length > 0 && (
             <div className="gsap-mhs-reveal lg:col-start-6 lg:col-span-7 lg:row-start-1 mb-6 lg:mb-0">
@@ -2795,6 +2820,36 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
           <h2 className="text-lg font-extrabold text-slate-800 dark:text-slate-100">Progres Rekognisi</h2>
           <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-1 rounded-lg uppercase tracking-wide">1 SKS = 45 Jam</span>
         </div>
+
+        {/* Kartu Ringkas Status Laporan Akhir */}
+        <button
+          type="button"
+          onClick={onViewLaporan}
+          className="w-full text-left bg-white dark:bg-slate-800 p-4 rounded-[1.5rem] shadow-sm border border-slate-100 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-700 transition-colors mb-4 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              laporanAkhir?.status === 'Disetujui'
+                ? 'bg-emerald-50 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400'
+                : (laporanAkhir?.status || '').includes('Revisi')
+                  ? 'bg-rose-50 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400'
+                  : laporanAkhir?.status
+                    ? 'bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400'
+                    : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+            }`}>
+              <FileText className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Laporan Akhir</p>
+              <p className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                {isLaporanLoading ? 'Memuat...' : (laporanAkhir?.status || 'Belum Diunggah')}
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0 flex items-center gap-0.5">
+            {laporanAkhir ? 'Lihat' : 'Unggah'} <ChevronRight className="w-4 h-4" />
+          </span>
+        </button>
 
         {overallProgress.totalTargetHours > 0 && (
           <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 mb-5">
@@ -3637,7 +3692,14 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
         const imgs = Array.from(printWindow.document.images);
         const imgPromises = imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; }));
         await Promise.race([Promise.all(imgPromises), new Promise(r => setTimeout(r, 5000))]);
+        const approvedCount = exportableData.filter(lb => lb.status === 'Disetujui').length;
+        const pendingOrRevisiCount = exportableData.length - approvedCount;
         printWindow.print();
+        if (pendingOrRevisiCount > 0) {
+          showToast && showToast(`Tampilan cetak PDF siap (${approvedCount} Disetujui, ${pendingOrRevisiCount} belum Disetujui).`, 'warning');
+        } else {
+          showToast && showToast(`Tampilan cetak PDF siap (${approvedCount} logbook Disetujui).`, 'success');
+        }
         return;
       }
 
@@ -3651,6 +3713,13 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
 
       iframe.contentWindow.focus();
       iframe.contentWindow.print();
+      const approvedCount = exportableData.filter(lb => lb.status === 'Disetujui').length;
+      const pendingOrRevisiCount = exportableData.length - approvedCount;
+      if (pendingOrRevisiCount > 0) {
+        showToast && showToast(`Tampilan cetak PDF siap (${approvedCount} Disetujui, ${pendingOrRevisiCount} belum Disetujui).`, 'warning');
+      } else {
+        showToast && showToast(`Tampilan cetak PDF siap (${approvedCount} logbook Disetujui).`, 'success');
+      }
       setTimeout(cleanupIframe, 60000);
     } catch (err) {
       console.error('Gagal export PDF:', err);
@@ -3967,7 +4036,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   );
 };
 // 5. Logbook Form View (Langkah 2) - MULTIPLE IMAGES + SUBMIT ASYNC KE SERVER
-const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraft, onBack, showToast, editingLogbook, lastLogbook }) => {
+const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onDiscardLocalDraft, onBack, showToast, editingLogbook, lastLogbook }) => {
   
   const initialFoto = editingLogbook 
   ? (Array.isArray(editingLogbook.foto) ? editingLogbook.foto : (editingLogbook.foto ? [editingLogbook.foto] : []))
@@ -4002,6 +4071,19 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
   const isEditMode = !!editingLogbook;
   const isServerLogbook = isEditMode && !editingLogbook.isLocalDraft;
   const isBusy = isSavingDraft || isSubmitting;
+
+  const mkUsedHoursByKode = useMemo(() => {
+    const map = {};
+    (logbooks || []).forEach(lb => {
+      if (lb.status === 'Draf') return;
+      if (editingLogbook?.id && String(lb.id) === String(editingLogbook.id)) return;
+      (lb.pemetaanMk || []).forEach(pm => {
+        if (!pm?.kodeMk) return;
+        map[pm.kodeMk] = (map[pm.kodeMk] || 0) + (Number(pm.jam) || 0);
+      });
+    });
+    return map;
+  }, [logbooks, editingLogbook]);
 
   // --- STATE BARU UNTUK AUTO-SAVE & DIRTY CHECK ---
   const initialDataRef = useRef(JSON.stringify(formData));
@@ -4337,9 +4419,23 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
               <div className="space-y-3 mt-4">
                 {profile.mataKuliah.map(mk => {
                   const mappedVal = formData.pemetaanMk.find(m => m.kodeMk === mk.kode)?.jam || '';
+                  const targetHours = (parseInt(mk.sks, 10) || 0) * 45;
+                  const usedBefore = mkUsedHoursByKode[mk.kode] || 0;
+                  const currentInput = Number(mappedVal) || 0;
+                  const totalAfter = usedBefore + currentInput;
+                  const remaining = Math.max(0, targetHours - totalAfter);
                   return (
                     <div key={mk.id} className="flex items-center gap-3 bg-white dark:bg-slate-800 p-3 rounded-xl border border-indigo-50 dark:border-slate-700 shadow-sm">
-                      <span className="flex-1 text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{mk.nama}</span>
+                      <div className="flex-1 min-w-0">
+                        <span className="block text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">{mk.nama}</span>
+                        {targetHours > 0 && (
+                          <span className={`block text-[10px] font-bold mt-0.5 ${remaining === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+                            {remaining === 0
+                              ? `Target terpenuhi (${totalAfter}/${targetHours} jam)`
+                              : `Sisa ${remaining} jam (${totalAfter}/${targetHours} jam)`}
+                          </span>
+                        )}
+                      </div>
                       <input 
                         type="number" 
                         disabled={isBusy}
@@ -4465,7 +4561,7 @@ const LogbookFormView = ({ profile, onSave, onSaveLocalDraft, onDiscardLocalDraf
   );
 };
 // 6. Laporan Akhir View
-const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) => {
+const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onDelete }) => {
   const [formData, setFormData] = useState(laporanData || {
     tanggal: getWitaDateString(),
     fileName: '',
@@ -4496,12 +4592,14 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
 
   const isSubmitted = formData.status !== 'Belum Disubmit';
   const isApproved = formData.status === 'Disetujui';
+  const isRevisi = (formData.status || '').includes('Revisi');
   const canSave = formData.tanggal && formData.fileName;
 
   const handleSubmitLaporan = async () => {
     setIsSubmitting(true);
     try {
-      await onSave({ ...formData, status: 'Menunggu Persetujuan Mentor' });
+      const nextStatus = profile?.mentorNama ? 'Menunggu Persetujuan Mentor' : 'Menunggu Persetujuan DPL';
+      await onSave({ ...formData, status: nextStatus });
     } catch (err) {
       showToast(err.message || 'Gagal mengirim laporan.', 'error');
     } finally {
@@ -4536,16 +4634,35 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
         <div className="max-w-3xl mx-auto w-full space-y-6">
         {isSubmitted ? (
           <div className="animate-in fade-in zoom-in duration-500">
-            <div className={`${isApproved ? 'bg-emerald-500' : 'bg-amber-500'} p-6 rounded-[2rem] text-white shadow-lg mb-6 text-center`}>
-              <CheckCircle className="w-16 h-16 mx-auto mb-3 text-white" />
-              <h2 className="text-lg font-bold">{isApproved ? 'Laporan Disetujui' : 'Laporan Disubmit'}</h2>
-              <p className="text-white/80 text-sm">{isApproved ? 'Laporan Anda sudah resmi.' : 'Menunggu verifikasi dari DPL/Mentor.'}</p>
+            <div className={`${isApproved ? 'bg-emerald-500' : isRevisi ? 'bg-rose-500' : 'bg-amber-500'} p-6 rounded-[2rem] text-white shadow-lg mb-6 text-center`}>
+              {isRevisi ? <AlertCircle className="w-16 h-16 mx-auto mb-3 text-white" /> : <CheckCircle className="w-16 h-16 mx-auto mb-3 text-white" />}
+              <h2 className="text-lg font-bold">
+                {isApproved ? 'Laporan Disetujui' : isRevisi ? 'Laporan Perlu Revisi' : 'Laporan Disubmit'}
+              </h2>
+              <p className="text-white/90 text-sm mt-1">
+                {isApproved
+                  ? 'Laporan Anda sudah resmi disetujui.'
+                  : isRevisi
+                    ? 'Pembimbing mengembalikan laporan Anda untuk diperbaiki.'
+                    : 'Menunggu verifikasi dari DPL/Mentor.'}
+              </p>
             </div>
+
+            {isRevisi && formData.catatanRevisi && (
+              <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 mb-5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300 mb-1">
+                  Catatan Revisi Pembimbing
+                </p>
+                <p className="text-sm text-rose-900 dark:text-rose-100 leading-relaxed whitespace-pre-line">
+                  {formData.catatanRevisi}
+                </p>
+              </div>
+            )}
             
             <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-4">
               <div className="flex justify-between items-center">
                 <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase">File Laporan</span>
-                <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${isApproved ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'}`}>
+                <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${getStatusBadgeClass(formData.status)}`}>
                   {formData.status}
                 </span>
               </div>
@@ -4563,7 +4680,9 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
 
               {!isApproved && (
                 <div className="flex gap-2 pt-2">
-                  <button onClick={() => setFormData({...formData, status: 'Belum Disubmit'})} className="flex-1 py-3 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 font-bold rounded-xl text-xs hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors">Edit Laporan</button>
+                  <button onClick={() => setFormData({...formData, status: 'Belum Disubmit'})} className="flex-1 py-3 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 font-bold rounded-xl text-xs hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors">
+                    {isRevisi ? 'Upload Ulang Revisi' : 'Edit Laporan'}
+                  </button>
                   <button 
                     onClick={handleDeleteLaporan} 
                     disabled={isDeleting}
@@ -4583,8 +4702,8 @@ const LaporanAkhirView = ({ laporanData, onSave, onBack, showToast, onDelete }) 
               </div>
               <h3 className="font-bold text-indigo-900 dark:text-indigo-100 mb-1">Template Laporan</h3>
               <p className="text-xs text-indigo-700 dark:text-indigo-300 mb-4">Gunakan format resmi Kampus Berdampak.</p>
-              <a href="https://s.id/AKHIR-MBKM" target="_blank" rel="noreferrer" className="bg-indigo-600 dark:bg-indigo-500 hover:bg-indigo-700 dark:hover:bg-indigo-400 text-white text-sm font-bold px-5 py-2.5 rounded-xl transition-colors">
-                Unduh Template PDF
+              <a href="https://docs.google.com/document/d/1rzddp1bNLHwzPVHHQDL9itXZ1bc2CTbM/export?format=docx" target="_blank" rel="noreferrer" className="bg-indigo-600 dark:bg-indigo-500 hover:bg-indigo-700 dark:hover:bg-indigo-400 text-white text-sm font-bold px-5 py-2.5 rounded-xl transition-colors">
+                Unduh Template (.docx)
               </a>
             </div>
 
@@ -5114,6 +5233,7 @@ export default function App() {
             logbooks={logbooks} 
             isLogbooksLoading={isLogbooksLoading}
             isLaporanLoading={isLaporanLoading}
+            laporanAkhir={laporanAkhir}
             localDraftsList={localDraftsList}
             timelineList={timelineList}
             panduanContent={panduanContent}
@@ -5150,6 +5270,7 @@ export default function App() {
           <LogbookFormView 
             key={editingLogbook ? (editingLogbook.id || editingLogbook.localDraftId) : 'new'} 
             profile={profile} 
+            logbooks={logbooks}
             editingLogbook={editingLogbook}
             lastLogbook={logbooks[0] || null}
             onSave={handleSaveLogbook} 
@@ -5167,6 +5288,7 @@ export default function App() {
         {view === 'laporanAkhir' && (
           <LaporanAkhirView 
             laporanData={laporanAkhir} 
+            profile={profile}
             onSave={handleSaveLaporan} 
             onDelete={handleDeleteLaporan} 
             onBack={() => setView('dashboard')} 
