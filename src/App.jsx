@@ -3,6 +3,64 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 gsap.registerPlugin(ScrollTrigger);
+
+const useStudentGsap = (rootRef, deps = []) => {
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const root = rootRef.current;
+    if (!root) return;
+    const ctx = gsap.context(() => {
+      if (root.querySelector('.gsap-mhs-hero')) {
+        gsap.from('.gsap-mhs-hero', {
+          y: 16,
+          opacity: 0,
+          duration: 0.45,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+        });
+      }
+      if (root.querySelector('.gsap-mhs-summary')) {
+        gsap.from('.gsap-mhs-summary', {
+          y: 20,
+          opacity: 0,
+          duration: 0.5,
+          delay: 0.08,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+        });
+      }
+      if (root.querySelector('.gsap-mhs-reveal')) {
+        ScrollTrigger.batch('.gsap-mhs-reveal', {
+          start: 'top 92%',
+          once: true,
+          onEnter: (batch) =>
+            gsap.fromTo(
+              batch,
+              { y: 18, opacity: 0 },
+              { y: 0, opacity: 1, duration: 0.45, stagger: 0.08, ease: 'power2.out', clearProps: 'transform,opacity' },
+            ),
+        });
+      }
+      if (root.querySelector('.gsap-mk-card')) {
+        ScrollTrigger.batch('.gsap-mk-card', {
+          start: 'top 94%',
+          once: true,
+          onEnter: (batch) =>
+            gsap.fromTo(
+              batch,
+              { y: 16, opacity: 0, scale: 0.97 },
+              { y: 0, opacity: 1, scale: 1, duration: 0.4, stagger: 0.05, ease: 'power2.out', clearProps: 'transform,opacity' },
+            ),
+        });
+      }
+      ScrollTrigger.refresh();
+    }, root);
+    return () => ctx.revert();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+};
 import { 
   User, Lock, BookOpen, Clock, FileText, Camera, MapPin, 
   CheckCircle, AlertCircle, Plus, ChevronLeft, LogOut, 
@@ -484,7 +542,9 @@ const SearchableSelect = ({ label, options, value, onChange, placeholder, onAddC
 };
 // 2. Auth View
 const LoginView = ({ onLogin, themeMode, onToggleTheme }) => {
+  const loginRootRef = useRef(null);
   const [mode, setMode] = useState('login'); // 'login' | 'register'
+  useStudentGsap(loginRootRef, []);
 
   // --- State form Login ---
   const [nim, setNim] = useState('');
@@ -602,7 +662,7 @@ const LoginView = ({ onLogin, themeMode, onToggleTheme }) => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 relative overflow-hidden">
+    <div ref={loginRootRef} className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 relative overflow-hidden">
     <div className="absolute top-0 left-0 w-full h-[450px] bg-gradient-to-br from-indigo-600 via-blue-600 to-indigo-800 dark:from-slate-800 dark:via-indigo-950 dark:to-slate-900 rounded-b-[3rem] shadow-lg dark:shadow-indigo-900/20 transform -skew-y-6 -translate-y-24"></div>
 
       <ThemeToggle 
@@ -612,7 +672,7 @@ const LoginView = ({ onLogin, themeMode, onToggleTheme }) => {
       />
       
       <div className="flex-1 flex flex-col items-center justify-center p-8 relative z-10 overflow-y-auto">
-        <div className="w-24 h-24 bg-white/90 backdrop-blur-xl rounded-3xl flex items-center justify-center mb-6 shadow-2xl border border-white/30 ring-4 ring-white/10 p-2 overflow-hidden shrink-0">
+        <div className="gsap-mhs-hero w-24 h-24 bg-white/90 backdrop-blur-xl rounded-3xl flex items-center justify-center mb-6 shadow-2xl border border-white/30 ring-4 ring-white/10 p-2 overflow-hidden shrink-0">
           <img 
             src="/untad.png" 
             alt="Logo UNTAD" 
@@ -624,7 +684,7 @@ const LoginView = ({ onLogin, themeMode, onToggleTheme }) => {
           />
         </div>
         
-        <div className="text-center mb-8 shrink-0">
+        <div className="gsap-mhs-hero text-center mb-8 shrink-0">
           <h1 className="text-4xl font-black text-white tracking-tight mb-2 drop-shadow-md">SIDAMPAK</h1>
           <p className="text-indigo-100 font-medium text-sm leading-relaxed px-2">
             Sistem Informasi Dokumentasi Aktivitas Kampus Berdampak<br/>
@@ -632,7 +692,7 @@ const LoginView = ({ onLogin, themeMode, onToggleTheme }) => {
           </p>
         </div>
         
-        <div className="w-full bg-white dark:bg-slate-800 rounded-[2rem] shadow-2xl shadow-indigo-900/10 p-8 border border-slate-100 dark:border-slate-700">
+        <div className="gsap-mhs-summary w-full bg-white dark:bg-slate-800 rounded-[2rem] shadow-2xl shadow-indigo-900/10 p-8 border border-slate-100 dark:border-slate-700">
 
           {/* TOGGLE LOGIN / REGISTER -- disembunyikan saat mode Lupa Sandi */}
           {mode !== 'forgot' && (
@@ -857,11 +917,13 @@ const LoginView = ({ onLogin, themeMode, onToggleTheme }) => {
 
 // 2b. Reset Password View (dibuka lewat link dari WhatsApp: ?resetToken=...)
 const ResetPasswordView = ({ token, onDone }) => {
+  const resetRootRef = useRef(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  useStudentGsap(resetRootRef, [success]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -888,20 +950,20 @@ const ResetPasswordView = ({ token, onDone }) => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 relative overflow-hidden">
+    <div ref={resetRootRef} className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 relative overflow-hidden">
       <div className="absolute top-0 left-0 w-full h-[450px] bg-gradient-to-br from-indigo-600 via-blue-600 to-indigo-800 dark:from-slate-800 dark:via-indigo-950 dark:to-slate-900 rounded-b-[3rem] shadow-lg dark:shadow-indigo-900/20 transform -skew-y-6 -translate-y-24"></div>
 
       <div className="flex-1 flex flex-col items-center justify-center p-8 relative z-10 overflow-y-auto">
-        <div className="w-20 h-20 bg-white/90 backdrop-blur-xl rounded-3xl flex items-center justify-center mb-6 shadow-2xl border border-white/30 ring-4 ring-white/10 shrink-0">
+        <div className="gsap-mhs-hero w-20 h-20 bg-white/90 backdrop-blur-xl rounded-3xl flex items-center justify-center mb-6 shadow-2xl border border-white/30 ring-4 ring-white/10 shrink-0">
           <Lock className="w-9 h-9 text-indigo-600" />
         </div>
 
-        <div className="text-center mb-8 shrink-0">
+        <div className="gsap-mhs-hero text-center mb-8 shrink-0">
           <h1 className="text-2xl font-black text-white tracking-tight mb-2 drop-shadow-md">Atur Kata Sandi Baru</h1>
           <p className="text-indigo-100 font-medium text-sm leading-relaxed px-2">SIDAMPAK -- Universitas Tadulako</p>
         </div>
 
-        <div className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-[2rem] shadow-2xl shadow-indigo-900/10 p-8 border border-slate-100 dark:border-slate-700">
+        <div className="gsap-mhs-summary w-full max-w-sm bg-white dark:bg-slate-800 rounded-[2rem] shadow-2xl shadow-indigo-900/10 p-8 border border-slate-100 dark:border-slate-700">
           {success ? (
             <div className="text-center space-y-5">
               <div className="w-16 h-16 bg-emerald-100 dark:bg-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto">
@@ -965,7 +1027,9 @@ const ResetPasswordView = ({ token, onDone }) => {
 
 // 3. Profile Setup View
 const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggestions, onSave, onBagianSaved, onDocUploaded, onSessionExpired, onBack, showToast }) => {
+  const setupRootRef = useRef(null);
   const [step, setStep] = useState(1);
+  useStudentGsap(setupRootRef, [step]);
   const [isSaving, setIsSaving] = useState(false); // khusus tombol "Simpan Berkas" (Bagian 4, lewat Apps Script)
   const [isReminding, setIsReminding] = useState(false);
   const [logbookFilter, setLogbookFilter] = useState('semua');
@@ -1464,8 +1528,8 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 relative">
-      <div className="bg-white/80 dark:bg-white/20 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20 flex items-center gap-4">
+    <div ref={setupRootRef} className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 relative">
+      <div className="gsap-mhs-hero bg-white/80 dark:bg-white/20 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20 flex items-center gap-4">
         {onBack && (
           <button onClick={onBack} className="p-2 -ml-2 hover:bg-slate-100 dark:bg-slate-700 rounded-full transition-colors">
             <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
@@ -1474,7 +1538,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
         <h1 className="text-xl font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">Setup Profil</h1>
       </div>
 
-      <div className="px-6 py-5 bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center relative z-10 shadow-sm overflow-hidden">
+      <div className="gsap-mhs-summary px-6 py-5 bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center relative z-10 shadow-sm overflow-hidden">
         <div className="absolute left-10 right-10 h-1 bg-slate-100 dark:bg-slate-700 top-1/2 -translate-y-1/2 -z-10 rounded-full"></div>
         <div className="absolute left-10 h-1 bg-indigo-500 top-1/2 -translate-y-1/2 -z-10 rounded-full transition-all duration-500 ease-out" 
              style={{ width: step === 1 ? '0%' : step === 2 ? '33%' : step === 3 ? '66%' : '100%' }}></div>
@@ -1495,8 +1559,8 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
 
       <div className="flex-1 overflow-y-auto p-6 scroll-smooth pb-10">
         {step === 1 && (
-          <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
-            <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+          <div className="space-y-5">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-5 flex items-center gap-2">
                 <User className="w-5 h-5 text-indigo-500" /> Informasi Pribadi
               </h2>
@@ -1538,7 +1602,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
               </div>
             </div>
 
-            <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-5 flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-indigo-500" /> Detail Penugasan
               </h2>
@@ -1613,8 +1677,8 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
         )}
 
         {step === 2 && (
-          <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
-            <div className="bg-gradient-to-br from-indigo-500 to-blue-600 dark:from-indigo-800 dark:to-blue-900 border border-transparent dark:border-indigo-700/50 p-6 rounded-[2rem] text-white shadow-lg shadow-indigo-200 dark:shadow-indigo-900/40">
+          <div className="space-y-5">
+            <div className="gsap-mhs-reveal bg-gradient-to-br from-indigo-500 to-blue-600 dark:from-indigo-800 dark:to-blue-900 border border-transparent dark:border-indigo-700/50 p-6 rounded-[2rem] text-white shadow-lg shadow-indigo-200 dark:shadow-indigo-900/40">
               <h2 className="text-xl font-bold mb-2 flex items-center gap-2">
                 <BookOpen className="w-6 h-6" /> Rekognisi Matkul
               </h2>
@@ -1623,7 +1687,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
               </p>
             </div>
             
-            <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 mb-4 uppercase tracking-wide">Form Tambah Baru</h3>
               <div className="grid grid-cols-3 gap-3 mb-3">
                 <div className="col-span-1"><Input label="Kode" placeholder="MK01" value={newMk.kode} onChange={e => setNewMk({...newMk, kode: e.target.value})} /></div>
@@ -1662,9 +1726,9 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
         )}
 
         {step === 3 && (
-          <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
+          <div className="space-y-5">
             {!dismissedInfo.step3Reminder && (
-              <div className="bg-amber-50 dark:bg-amber-900/20 p-5 rounded-[2rem] border border-amber-100 dark:border-amber-800/50 flex gap-4 items-start shadow-sm">
+              <div className="gsap-mhs-reveal bg-amber-50 dark:bg-amber-900/20 p-5 rounded-[2rem] border border-amber-100 dark:border-amber-800/50 flex gap-4 items-start shadow-sm">
                 <Info className="w-6 h-6 text-amber-500 dark:text-amber-400 flex-shrink-0 mt-0.5" />
                 <div className="flex-1 text-sm text-amber-700 dark:text-amber-200 font-medium leading-relaxed space-y-2">
                   <p>
@@ -1701,7 +1765,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
               </div>
             )}
 
-            <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-5 flex items-center gap-2">
                 <User className="w-5 h-5 text-indigo-500" /> Data Mentor (Mitra)
               </h2>
@@ -1731,7 +1795,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
               />
             </div>
 
-            <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-5 flex items-center gap-2">
                 <User className="w-5 h-5 text-emerald-500" /> Data DPL (Kampus)
               </h2>
@@ -1814,9 +1878,9 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
         )}
 
         {step === 4 && (
-          <div className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
+          <div className="space-y-5">
             {!dismissedInfo.step4Docs && (
-              <div className="bg-emerald-50 dark:bg-emerald-900/20 p-5 rounded-[2rem] border border-emerald-100 dark:border-emerald-800/50 flex gap-4 items-start shadow-sm">
+              <div className="gsap-mhs-reveal bg-emerald-50 dark:bg-emerald-900/20 p-5 rounded-[2rem] border border-emerald-100 dark:border-emerald-800/50 flex gap-4 items-start shadow-sm">
                 <FileText className="w-6 h-6 text-emerald-500 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
                 <p className="flex-1 text-sm text-emerald-700 dark:text-emerald-200 font-medium leading-relaxed">
                   Unggah berkas pendukung administrasi Anda (Opsional). Pastikan semua berkas berformat <b className="text-emerald-900 dark:text-emerald-100">PDF</b> (Maks 5MB per file). Setiap berkas langsung diunggah begitu dipilih -- tidak perlu menunggu tombol "Selesai" di bawah.
@@ -1832,7 +1896,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
               </div>
             )}
 
-            <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-5">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-5">
 
               <DocUploadRow
                 label="Surat Tugas Mahasiswa"
@@ -2669,7 +2733,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
 
       <div className="flex-1 overflow-y-auto px-6 pb-6 max-w-6xl mx-auto w-full">
         {revisiCount > 0 && (
-          <div className="mb-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-[1.75rem] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="gsap-mhs-reveal mb-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-[1.75rem] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-900/50 flex items-center justify-center shrink-0">
                 <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
@@ -2697,7 +2761,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         )}
 
         {(laporanAkhir?.status || '').includes('Revisi') && (
-          <div className="mb-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-[1.75rem] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+          <div className="gsap-mhs-reveal mb-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-[1.75rem] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-900/50 flex items-center justify-center shrink-0">
                 <FileText className="w-5 h-5 text-rose-600 dark:text-rose-400" />
@@ -2825,7 +2889,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         <button
           type="button"
           onClick={onViewLaporan}
-          className="w-full text-left bg-white dark:bg-slate-800 p-4 rounded-[1.5rem] shadow-sm border border-slate-100 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-700 transition-colors mb-4 flex items-center justify-between gap-3"
+          className="gsap-mhs-reveal w-full text-left bg-white dark:bg-slate-800 p-4 rounded-[1.5rem] shadow-sm border border-slate-100 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-700 transition-colors mb-4 flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
@@ -2852,7 +2916,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         </button>
 
         {overallProgress.totalTargetHours > 0 && (
-          <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 mb-5">
+          <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 mb-5">
             <div className="flex justify-between items-baseline mb-2">
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Target Total Penugasan</p>
               <p className="text-xs font-bold text-indigo-600">{overallProgress.hoursPercentage}%</p>
@@ -3351,7 +3415,9 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
 };
 // 4.5. Logbook Table View (Datatable)
 const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLogbook, showToast }) => {
+  const tableRootRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
+  useStudentGsap(tableRootRef, [searchTerm]);
   const [entriesPerPage, setEntriesPerPage] = useState(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState({ key: 'tanggal', direction: 'desc' });
@@ -3730,8 +3796,8 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      <div className="bg-white/90 dark:bg-white/20 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20 flex items-center justify-between print:hidden">
+    <div ref={tableRootRef} className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
+      <div className="gsap-mhs-hero bg-white/90 dark:bg-white/20 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20 flex items-center justify-between print:hidden">
         <div className="flex items-center gap-4">
           <button onClick={onBack} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:bg-slate-700 rounded-2xl transition-colors">
             <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
@@ -3742,7 +3808,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-10 space-y-4 print:p-0 print:overflow-visible">
         
-        <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col gap-4 print:hidden">
+        <div className="gsap-mhs-summary bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col gap-4 print:hidden">
           <div className="flex flex-wrap justify-between items-center gap-4">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400 dark:text-slate-500" />
@@ -3820,7 +3886,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
         <div className="md:hidden space-y-3">
           {currentEntries.length > 0 ? (
             currentEntries.map(lb => (
-              <div key={lb.id} className="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 space-y-3">
+              <div key={lb.id} className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">{formatDateIndoShort(lb.tanggal)}</p>
@@ -3882,7 +3948,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
           )}
         </div>
 
-        <div className="hidden md:block bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
+        <div className="gsap-mhs-reveal hidden md:block bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -4037,7 +4103,8 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
 };
 // 5. Logbook Form View (Langkah 2) - MULTIPLE IMAGES + SUBMIT ASYNC KE SERVER
 const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onDiscardLocalDraft, onBack, showToast, editingLogbook, lastLogbook }) => {
-  
+  const formRootRef = useRef(null);
+  useStudentGsap(formRootRef, []);
   const initialFoto = editingLogbook 
   ? (Array.isArray(editingLogbook.foto) ? editingLogbook.foto : (editingLogbook.foto ? [editingLogbook.foto] : []))
   : [];
@@ -4314,8 +4381,8 @@ const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onD
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      <div className="bg-white/90 dark:bg-white/20 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20 flex items-center justify-between">
+    <div ref={formRootRef} className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
+      <div className="gsap-mhs-hero bg-white/90 dark:bg-white/20 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20 flex items-center justify-between">
         <div className="flex items-center gap-4">
           {/* Ubah onClick di bawah ini menjadi handleBack */}
           <button onClick={handleBack} disabled={isBusy} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:bg-slate-700 rounded-2xl transition-colors disabled:opacity-50">
@@ -4338,7 +4405,7 @@ const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onD
         <div className="max-w-3xl mx-auto w-full space-y-6">
         
         {isEditMode && formData.status.includes('Revisi') && formData.catatanRevisi && (
-          <div className="bg-rose-50 dark:bg-rose-950/30 p-4 rounded-2xl border border-rose-100 dark:border-rose-800/50 flex gap-3 shadow-sm">
+          <div className="gsap-mhs-reveal bg-rose-50 dark:bg-rose-950/30 p-4 rounded-2xl border border-rose-100 dark:border-rose-800/50 flex gap-3 shadow-sm">
             <AlertCircle className="w-5 h-5 text-rose-500 dark:text-rose-400 shrink-0" />
             <div>
               <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-widest mb-1">Perbaiki Menurut Catatan Ini:</p>
@@ -4360,7 +4427,7 @@ const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onD
           </div>
         )}
 
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+        <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
           <Input label="Tanggal Aktivitas" type="date" value={formData.tanggal} onChange={e => setFormData({...formData, tanggal: e.target.value})} icon={Calendar} disabled={isBusy} />
           
           <div className="mt-4">
@@ -4386,7 +4453,7 @@ const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onD
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+        <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
           <Input 
             label="Durasi Total (Maks 24 Jam)" 
             type="number" 
@@ -4453,7 +4520,7 @@ const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onD
           })()}
         </div>
 
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+        <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
           <label className="block text-xs font-bold tracking-wide text-slate-500 dark:text-slate-400 uppercase mb-2 flex justify-between items-center">
             Cerita Logbook (5W+1H) 
             <span className={`px-2 py-1 rounded-lg ${isValidDesc ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>{charCount}/100 Karakter</span>
@@ -4468,7 +4535,7 @@ const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onD
           />
         </div>
 
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+        <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
           <label className="block text-xs font-bold tracking-wide text-slate-500 dark:text-slate-400 uppercase mb-2 flex justify-between">
             Bukti Dokumentasi 
             <span className={`px-2 py-0.5 rounded text-[10px] ${formData.foto.length > 0 && formData.foto.length <= 4 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400'}`}>{formData.foto.length}/4</span>
@@ -4562,12 +4629,14 @@ const LogbookFormView = ({ profile, logbooks = [], onSave, onSaveLocalDraft, onD
 };
 // 6. Laporan Akhir View
 const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onDelete }) => {
+  const laporanRootRef = useRef(null);
   const [formData, setFormData] = useState(laporanData || {
     tanggal: getWitaDateString(),
     fileName: '',
     fileData: null,
     status: 'Belum Disubmit'
   });
+  useStudentGsap(laporanRootRef, [formData.status]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -4620,8 +4689,8 @@ const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onD
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20">
+    <div ref={laporanRootRef} className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
+      <div className="gsap-mhs-hero bg-white/90 dark:bg-slate-800/90 backdrop-blur-md px-6 pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-700 sticky top-0 z-20">
         <div className="max-w-3xl mx-auto w-full flex items-center gap-4">
           <button onClick={onBack} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-2xl transition-colors">
             <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
@@ -4633,8 +4702,8 @@ const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onD
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div className="max-w-3xl mx-auto w-full space-y-6">
         {isSubmitted ? (
-          <div className="animate-in fade-in zoom-in duration-500">
-            <div className={`${isApproved ? 'bg-emerald-500' : isRevisi ? 'bg-rose-500' : 'bg-amber-500'} p-6 rounded-[2rem] text-white shadow-lg mb-6 text-center`}>
+          <div>
+            <div className={`gsap-mhs-reveal ${isApproved ? 'bg-emerald-500' : isRevisi ? 'bg-rose-500' : 'bg-amber-500'} p-6 rounded-[2rem] text-white shadow-lg mb-6 text-center`}>
               {isRevisi ? <AlertCircle className="w-16 h-16 mx-auto mb-3 text-white" /> : <CheckCircle className="w-16 h-16 mx-auto mb-3 text-white" />}
               <h2 className="text-lg font-bold">
                 {isApproved ? 'Laporan Disetujui' : isRevisi ? 'Laporan Perlu Revisi' : 'Laporan Disubmit'}
@@ -4649,7 +4718,7 @@ const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onD
             </div>
 
             {isRevisi && formData.catatanRevisi && (
-              <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 mb-5">
+              <div className="gsap-mhs-reveal bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 mb-5">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-rose-300 mb-1">
                   Catatan Revisi Pembimbing
                 </p>
@@ -4659,7 +4728,7 @@ const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onD
               </div>
             )}
             
-            <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-4">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-4">
               <div className="flex justify-between items-center">
                 <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase">File Laporan</span>
                 <span className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${getStatusBadgeClass(formData.status)}`}>
@@ -4695,8 +4764,8 @@ const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onD
             </div>
           </div>
         ) : (
-          <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 p-5 rounded-[2rem] flex flex-col items-center text-center mb-6">
+          <div>
+            <div className="gsap-mhs-reveal bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 p-5 rounded-[2rem] flex flex-col items-center text-center mb-6">
               <div className="w-12 h-12 bg-white dark:bg-indigo-900/50 rounded-full flex items-center justify-center mb-3 shadow-sm text-indigo-600 dark:text-indigo-400">
                 <Download className="w-6 h-6" />
               </div>
@@ -4707,7 +4776,7 @@ const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onD
               </a>
             </div>
 
-            <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
+            <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
               <Input label="Tanggal Pembuatan" type="date" value={formData.tanggal} onChange={e => setFormData({...formData, tanggal: e.target.value})} icon={Calendar} disabled={isSubmitting} />
 
               <div className="mt-4">
