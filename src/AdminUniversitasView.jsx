@@ -4,11 +4,12 @@ import {
   Loader2, Filter, ChevronDown, ChevronLeft, ChevronRight, TrendingUp,
   MapPin, GraduationCap, X, FileWarning, LogOut, LayoutDashboard,
   Building2, BookOpen, KeyRound, Plus, Trash2, Pencil, Copy, Check,
-  Eye, EyeOff, RefreshCw, Mail, Sun, Moon, Menu, Calendar
+  Eye, EyeOff, RefreshCw, Mail, Sun, Moon, Menu, Calendar, HelpCircle
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 
 import { api, theme } from './api'; // lihat catatan kontrak backend di bagian bawah file ini
+import { DEFAULT_PANDUAN_CONTENT, mergePanduanContent } from './panduanDefault';
 import {
   useDelayedLoading,
   TopPreloaderBar,
@@ -1291,6 +1292,8 @@ const MasterDataTab = ({ token, showToast }) => {
   const [newTahunAjaran, setNewTahunAjaran] = useState('');
   const [tlForm, setTlForm] = useState({ id: '', judul: '', deskripsi: '', tanggalMulai: '', tanggalSelesai: '', kategori: 'agenda', aktif: true });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
+  const [panduanForm, setPanduanForm] = useState(() => mergePanduanContent(null));
+  const [isSavingPanduan, setIsSavingPanduan] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [editingFakultas, setEditingFakultas] = useState(null);
   const [editingProdi, setEditingProdi] = useState(null);
@@ -1298,7 +1301,7 @@ const MasterDataTab = ({ token, showToast }) => {
   const load = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [master, meta, tlRows] = await Promise.all([
+      const [master, meta, tlRows, panduanRes] = await Promise.all([
         api.getMasterData(),
         api.getSuperAdminMeta(token, {
           onCacheHit: (cached) => setTahunAjaranList(cached.tahunAjaranList || []),
@@ -1306,11 +1309,13 @@ const MasterDataTab = ({ token, showToast }) => {
         api.superAdminGetTimelineList(token, {
           onCacheHit: (cached) => setTimelineList(cached || []),
         }).catch(() => []),
+        api.superAdminGetPanduan(token).catch(() => null),
       ]);
       setFakultasList(master.fakultas || []);
       setProdiList(master.prodi || []);
       setTahunAjaranList(meta.tahunAjaranList || []);
       setTimelineList(Array.isArray(tlRows) ? tlRows : []);
+      setPanduanForm(mergePanduanContent(panduanRes?.konten));
     } catch (err) {
       showToast(err.message || 'Gagal memuat master data.', 'error');
     } finally {
@@ -1466,6 +1471,23 @@ const MasterDataTab = ({ token, showToast }) => {
     });
   }, [timelineList]);
 
+  const handleSavePanduan = async () => {
+    setIsSavingPanduan(true);
+    try {
+      await api.superAdminSavePanduan(token, panduanForm);
+      showToast('Pusat Bantuan & Panduan berhasil disimpan.');
+    } catch (err) {
+      showToast(err.message || 'Gagal menyimpan panduan. Pastikan SQL panduan_bantuan_sql.sql sudah dijalankan.', 'error');
+    } finally {
+      setIsSavingPanduan(false);
+    }
+  };
+
+  const handleResetPanduanDefault = () => {
+    if (!window.confirm('Kembalikan teks editor ke bawaan awal? (Klik Simpan Panduan setelahnya untuk menerapkan ke database)')) return;
+    setPanduanForm(mergePanduanContent(DEFAULT_PANDUAN_CONTENT));
+  };
+
   // Spinner PENUH cuma untuk load pertama kali (belum ada data sama
   // sekali) -- saat refresh manual (data lama masih ada), JANGAN
   // blank-kan seluruh tab, cukup ikon spinner kecil di tombol refresh
@@ -1483,6 +1505,7 @@ const MasterDataTab = ({ token, showToast }) => {
             ['prodi', 'Program Studi', GraduationCap],
             ['tahunajaran', 'Tahun Ajaran', BookOpen],
             ['timeline', 'Timeline', Calendar],
+            ['panduan', 'Panduan', HelpCircle],
           ].map(([key, label, Icon]) => (
             <button key={key} onClick={() => setSubTab(key)}
               className={`sm:flex-1 py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 min-w-0 ${subTab === key ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'}`}>
@@ -1753,6 +1776,142 @@ const MasterDataTab = ({ token, showToast }) => {
                 })}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {subTab === 'panduan' && (
+        <div className="space-y-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 p-4 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-slate-100">Editor Pusat Bantuan & Panduan</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Perubahan akan tampil dinamis di modal bantuan Mahasiswa dan Reviewer.</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetPanduanDefault}
+                className="px-3 py-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 rounded-lg text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-600 self-start sm:self-auto"
+              >
+                Reset ke Default
+              </button>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-700">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Tab 2: Panduan Pelaporan & Nilai</p>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Judul Utama Panduan</label>
+                <input
+                  value={panduanForm.panduanHeader}
+                  onChange={e => setPanduanForm(f => ({ ...f, panduanHeader: e.target.value }))}
+                  className="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl text-sm text-slate-800 dark:text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bagian 1 — Judul</label>
+                  <input
+                    value={panduanForm.panduanBagian1Judul}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanBagian1Judul: e.target.value }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none"
+                  />
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pengantar</label>
+                  <textarea
+                    rows={3}
+                    value={panduanForm.panduanBagian1Intro}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanBagian1Intro: e.target.value }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                  />
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Poin Persyaratan (1 baris = 1 poin)</label>
+                  <textarea
+                    rows={5}
+                    value={(panduanForm.panduanBagian1Poin || []).join('\n')}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanBagian1Poin: e.target.value.split('\n').filter(Boolean) }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                  />
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bagian 2 — Judul</label>
+                  <input
+                    value={panduanForm.panduanBagian2Judul}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanBagian2Judul: e.target.value }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none"
+                  />
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pengantar</label>
+                  <textarea
+                    rows={3}
+                    value={panduanForm.panduanBagian2Intro}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanBagian2Intro: e.target.value }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                  />
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Langkah Penginputan Nilai (1 baris = 1 langkah)</label>
+                  <textarea
+                    rows={5}
+                    value={(panduanForm.panduanBagian2Langkah || []).join('\n')}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanBagian2Langkah: e.target.value.split('\n').filter(Boolean) }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 bg-amber-50/60 dark:bg-amber-950/20 rounded-xl border border-amber-200/70 dark:border-amber-800/40 space-y-2">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">Judul Kotak Catatan & Ketentuan</label>
+                <input
+                  value={panduanForm.panduanCatatanJudul}
+                  onChange={e => setPanduanForm(f => ({ ...f, panduanCatatanJudul: e.target.value }))}
+                  className="w-full p-2 bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none"
+                />
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">Isi Catatan & Ketentuan (1 baris = 1 poin)</label>
+                <textarea
+                  rows={5}
+                  value={(panduanForm.panduanCatatanPoin || []).join('\n')}
+                  onChange={e => setPanduanForm(f => ({ ...f, panduanCatatanPoin: e.target.value.split('\n').filter(Boolean) }))}
+                  className="w-full p-2 bg-white dark:bg-slate-800 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-700">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Tab 1: Status Logbook & Laporan</p>
+              <div className="space-y-2">
+                {(panduanForm.statusItems || []).map((st, idx) => (
+                  <div key={st.no} className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      {st.no}. {(st.badges || []).join(' / ')}
+                    </p>
+                    <input
+                      value={st.desc}
+                      onChange={e => setPanduanForm(f => ({
+                        ...f,
+                        statusItems: f.statusItems.map((it, i) => i === idx ? { ...it, desc: e.target.value } : it),
+                      }))}
+                      className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none"
+                    />
+                    <textarea
+                      rows={2}
+                      value={(st.points || []).join('\n')}
+                      onChange={e => setPanduanForm(f => ({
+                        ...f,
+                        statusItems: f.statusItems.map((it, i) => i === idx ? { ...it, points: e.target.value.split('\n').filter(Boolean) } : it),
+                      }))}
+                      className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSavePanduan}
+              disabled={isSavingPanduan}
+              className="w-full sm:w-auto px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            >
+              {isSavingPanduan ? <ButtonSpinner /> : <Check className="w-4 h-4" />}
+              Simpan Pusat Bantuan & Panduan
+            </button>
           </div>
         </div>
       )}

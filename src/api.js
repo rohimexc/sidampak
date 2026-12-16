@@ -410,6 +410,22 @@ export const api = {
       skipIfFresh: true,
     }),
 
+  // --- PUSAT BANTUAN & PANDUAN (Mahasiswa & Reviewer: baca langsung ke Supabase, cache 15 menit) ---
+  getPanduan: (opts = {}) =>
+    swr('panduanBantuan', async () => {
+      const { data, error } = await supabase
+        .from('PanduanBantuan')
+        .select('Konten')
+        .eq('ID', 'pusat_bantuan_default')
+        .maybeSingle();
+      if (error || !data?.Konten) return null;
+      return data.Konten;
+    }, {
+      onCacheHit: opts.onCacheHit,
+      maxAgeMs: 15 * 60 * 1000,
+      skipIfFresh: true,
+    }),
+
   // --- MASTER DATA --- (Fakultas/Prodi/JenisProgram jarang berubah -> cache lama aman)
   //
   // SEKARANG query LANGSUNG ke Supabase (anon key + RLS baca-publik --
@@ -774,6 +790,13 @@ export const api = {
     const result = await adminRequest('superAdminDeleteTimeline', { token, id });
     cacheClearPrefix('superAdminTimeline_');
     cacheClear('timelineKegiatan');
+    return result;
+  },
+  superAdminGetPanduan: (token) =>
+    adminRequest('superAdminGetPanduan', { token }),
+  superAdminSavePanduan: async (token, konten) => {
+    const result = await adminRequest('superAdminSavePanduan', { token, konten });
+    cacheClear('panduanBantuan');
     return result;
   },
 

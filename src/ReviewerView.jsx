@@ -11,6 +11,7 @@ import { FaWhatsapp } from 'react-icons/fa';
 import * as XLSX from 'xlsx';
 
 import { api, theme } from './api';
+import { mergePanduanContent, downloadPanduanPdf } from './panduanDefault';
 import { useDelayedLoading, TopPreloaderBar, ReviewerQueueSkeleton, DetailModalSkeleton } from './LoadingSkeletons';
 import { PhotoLightbox } from './PhotoLightbox';
 
@@ -117,79 +118,159 @@ const STATUS_HELP_ITEMS_ = [
   { no: 5, badges: ['Revisi Mentor', 'Revisi DPL'], desc: 'Logbook atau Laporan perlu diperbaiki berdasarkan masukan dari Mentor atau DPL.', points: ['Data yang berstatus Revisi akan hilang dari Antrean Review.', 'Logbook atau Laporan akan kembali ke sisi Mahasiswa untuk diperbaiki dan dikirim ulang.'] }
 ];
 
-const StatusHelpModal = ({ onClose }) => (
+const StatusHelpModal = ({ onClose, panduanContent }) => {
+  const [helpTab, setHelpTab] = useState('status');
+  const c = mergePanduanContent(panduanContent);
+  return (
   <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex flex-col justify-end sm:justify-center sm:items-center sm:p-6 transition-all duration-300">
     <div className="bg-white dark:bg-slate-800 rounded-t-[2rem] sm:rounded-[2rem] max-h-[90vh] w-full sm:max-w-lg md:max-w-xl flex flex-col shadow-2xl animate-in slide-in-from-bottom-full sm:slide-in-from-bottom-8 duration-300 relative overflow-hidden">
-      <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-slate-100 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800">
-        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-          <HelpCircle className="w-5 h-5 text-indigo-500 shrink-0" /> Status Logbook dan Laporan
-        </h3>
-        <button onClick={onClose} className="p-1.5 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 rounded-xl transition-colors shrink-0">
-          <X className="w-4 h-4 text-slate-500 dark:text-slate-300" />
-        </button>
+      <div className="px-6 pt-6 pb-3 border-b border-slate-100 dark:border-slate-700 shrink-0 bg-white dark:bg-slate-800 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <HelpCircle className="w-5 h-5 text-indigo-500 shrink-0" /> Pusat Bantuan & Panduan
+          </h3>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => downloadPanduanPdf(c)}
+              title="Unduh / Cetak PDF"
+              className="p-1.5 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 rounded-xl transition-colors"
+            >
+              <Download className="w-4 h-4" />
+            </button>
+            <button onClick={onClose} className="p-1.5 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 rounded-xl transition-colors">
+              <X className="w-4 h-4 text-slate-500 dark:text-slate-300" />
+            </button>
+          </div>
+        </div>
+        <div className="bg-slate-100 dark:bg-slate-900 p-1 rounded-xl flex gap-1">
+          <button
+            type="button"
+            onClick={() => setHelpTab('status')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all ${helpTab === 'status' ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+          >
+            Status Logbook & Laporan
+          </button>
+          <button
+            type="button"
+            onClick={() => setHelpTab('panduan')}
+            className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all ${helpTab === 'panduan' ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+          >
+            Panduan Pelaporan & Nilai
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4 custom-scrollbar">
-        <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
-          Logbook dan Laporan memiliki 5 status, yaitu:
-        </p>
+        {helpTab === 'status' ? (
+          <>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
+              Logbook dan Laporan memiliki {(c.statusItems || []).length} status, yaitu:
+            </p>
 
-        <div className="space-y-6">
-          {STATUS_HELP_ITEMS_.map(item => (
-            <div key={item.no}>
-              <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-sm">
-                  {item.no}
-                </span>
-                {item.badges.map(b => (
-                  <span key={b} className={`text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wider ${getStatusBadgeClass(b)}`}>
-                    {b}
-                  </span>
-                ))}
-              </div>
-              <p className="text-sm text-slate-700 dark:text-slate-200 font-medium leading-relaxed mb-1.5 break-words">{item.desc}</p>
-              <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1">
-                {item.points.map((pt, i) => <li key={i} className="break-words">{pt}</li>)}
-              </ul>
+            <div className="space-y-6">
+              {(c.statusItems || []).map(item => (
+                <div key={item.no}>
+                  <div className="flex items-center gap-2 mb-2 flex-wrap">
+                    <span className="w-6 h-6 rounded-full bg-slate-900 dark:bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center shrink-0 shadow-sm">
+                      {item.no}
+                    </span>
+                    {(item.badges || []).map(b => (
+                      <span key={b} className={`text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wider ${getStatusBadgeClass(b)}`}>
+                        {b}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-sm text-slate-700 dark:text-slate-200 font-medium leading-relaxed mb-1.5 break-words">{item.desc}</p>
+                  <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1">
+                    {(item.points || []).map((pt, i) => <li key={i} className="break-words">{pt}</li>)}
+                  </ul>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
 
-        <div className="h-px bg-slate-100 dark:bg-slate-700 my-6" />
+            <div className="h-px bg-slate-100 dark:bg-slate-700 my-6" />
 
-        <h4 className="text-base font-extrabold text-slate-800 dark:text-slate-100 mb-4">Catatan Penting</h4>
+            <h4 className="text-base font-extrabold text-slate-800 dark:text-slate-100 mb-4">Catatan Penting</h4>
 
-        <div className="space-y-5">
-          <div>
-            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">1. Jika Mahasiswa Tidak Mengisi Data Mentor</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
-              Jika Mahasiswa mengosongkan data Mentor pada profil, maka Logbook dan Laporan tidak akan melalui tahap verifikasi Mentor. Alurnya langsung menuju tahap verifikasi DPL.
-            </p>
-          </div>
-
-          <div>
-            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">2. Pengisian Logbook Harian</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words mb-2">
-              Mahasiswa dapat memilih salah satu cara berikut:
-            </p>
-            <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1 mb-2">
-              <li className="break-words">Opsi 1: Membuat 1 Logbook yang berisi beberapa kegiatan dalam satu hari.</li>
-              <li className="break-words">Opsi 2: Membuat beberapa Logbook, dengan setiap Logbook berisi 1 kegiatan.</li>
-            </ul>
-            <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl p-3.5 mt-3">
-              <p className="text-sm text-indigo-700 dark:text-indigo-300 leading-relaxed break-words font-medium">
-                💡 Saran: Gunakan Opsi 1 untuk menghemat penggunaan penyimpanan sistem dan mempermudah rekapitulasi.
+            <div className="space-y-5">
+              {(c.catatanStatus || []).map((note, idx) => {
+                const title = note.title || note.judul;
+                const body = note.body || note.isi;
+                const bullets = note.bullets || note.poin;
+                const tip = note.tip || note.saran;
+                return (
+                  <div key={idx}>
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">{title}</p>
+                    {body && (
+                      <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words mb-2">
+                        {body}
+                      </p>
+                    )}
+                    {Array.isArray(bullets) && bullets.length > 0 && (
+                      <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1 pl-1 mb-2">
+                        {bullets.map((pt, i) => <li key={i} className="break-words">{pt}</li>)}
+                      </ul>
+                    )}
+                    {tip && (
+                      <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl p-3.5 mt-3">
+                        <p className="text-sm text-indigo-700 dark:text-indigo-300 leading-relaxed break-words font-medium">
+                          {tip}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <div className="space-y-5">
+            <div className="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-800/50 rounded-2xl p-4">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 leading-snug">
+                {c.panduanHeader}
               </p>
             </div>
-          </div>
 
-          <div>
-            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">3. Simpan Tautan Antrean</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed break-words">
-              Setiap pembaruan terkait antrean akan selalu menggunakan tautan (Magic Link) yang sama. Silakan <i>bookmark</i> atau simpan tautan ini.
-            </p>
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-2">
+                {c.panduanBagian1Judul}
+              </h4>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-2">
+                {c.panduanBagian1Intro}
+              </p>
+              <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1.5 pl-1">
+                {(c.panduanBagian1Poin || []).map((pt, i) => <li key={i}>{pt}</li>)}
+              </ul>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-700" />
+
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-2">
+                {c.panduanBagian2Judul}
+              </h4>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-2">
+                {c.panduanBagian2Intro}
+              </p>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                Langkah-langkah penginputan nilai:
+              </p>
+              <ol className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-decimal list-inside space-y-1.5 pl-1">
+                {(c.panduanBagian2Langkah || []).map((st, i) => <li key={i}>{st}</li>)}
+              </ol>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-700" />
+
+            <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50 rounded-2xl p-4 space-y-2.5">
+              <h4 className="text-sm font-extrabold text-amber-900 dark:text-amber-200">{c.panduanCatatanJudul}</h4>
+              <ol className="text-xs sm:text-sm text-amber-800 dark:text-amber-200/90 leading-relaxed list-decimal list-inside space-y-2">
+                {(c.panduanCatatanPoin || []).map((pt, i) => <li key={i}>{pt}</li>)}
+              </ol>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-700 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
@@ -199,7 +280,8 @@ const StatusHelpModal = ({ onClose }) => (
       </div>
     </div>
   </div>
-);
+  );
+};
 
 const PageLoader = ({ label = 'Memuat data...' }) => (
   <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 h-full w-full">
@@ -242,6 +324,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [onlyAtRisk, setOnlyAtRisk] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const [panduanContent, setPanduanContent] = useState(null);
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const [themeMode, setThemeMode] = useState(() => theme.getInitial());
   const reviewerRootRef = useRef(null);
@@ -253,6 +336,12 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     else root.classList.remove('dark');
     theme.save(themeMode);
   }, [themeMode]);
+
+  useEffect(() => {
+    api.getPanduan({ onCacheHit: setPanduanContent })
+      .then((row) => { if (row) setPanduanContent(row); })
+      .catch(() => {});
+  }, []);
 
   const toggleTheme = () => setThemeMode(prev => (prev === 'dark' ? 'light' : 'dark'));
 
@@ -1399,7 +1488,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
         </div>
       )}
 
-      {showHelpModal && <StatusHelpModal onClose={() => setShowHelpModal(false)} />}
+      {showHelpModal && <StatusHelpModal onClose={() => setShowHelpModal(false)} panduanContent={panduanContent} />}
     </div>
   );
 };

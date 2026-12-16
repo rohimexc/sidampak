@@ -1128,6 +1128,30 @@ async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewer
     if (!deleted || deleted.length === 0) throw new AdminError("Item timeline tidak ditemukan.", "NOT_FOUND");
     return null;
   }
+  if (action === "superAdminGetPanduan") {
+    const { data, error } = await db
+      .from("PanduanBantuan")
+      .select("ID,Konten,DiperbaruiPada")
+      .eq("ID", "pusat_bantuan_default")
+      .maybeSingle();
+    if (error) {
+      console.warn("superAdminGetPanduan:", error.message || "");
+      return null;
+    }
+    return data ? { id: data.ID, konten: data.Konten || null, updatedAt: data.DiperbaruiPada } : null;
+  }
+  if (action === "superAdminSavePanduan") {
+    const konten = body.konten && typeof body.konten === "object" ? body.konten : null;
+    if (!konten) throw new AdminError("Konten panduan tidak valid.", "VALIDATION");
+    result(
+      await db.from("PanduanBantuan").upsert({
+        ID: "pusat_bantuan_default",
+        Konten: konten,
+        DiperbaruiPada: now,
+      }),
+    );
+    return { id: "pusat_bantuan_default", updatedAt: now };
+  }
 }
 
 export function createAdminHandler(db, secret, supabaseUrl, anonKey, reviewerSecret) {
@@ -1239,6 +1263,8 @@ export function createAdminHandler(db, secret, supabaseUrl, anonKey, reviewerSec
         case "superAdminGetTimelineList":
         case "superAdminSaveTimeline":
         case "superAdminDeleteTimeline":
+        case "superAdminGetPanduan":
+        case "superAdminSavePanduan":
           data = await handleSuperAdminUpdateEntities(db, key, body, body.action, getReviewerKey);
           break;
         default:
