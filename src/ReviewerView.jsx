@@ -987,9 +987,9 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
         onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
       />
       
-      {/* Header Banner - Kompak di laptop agar area scroll lega */}
-      <div className="bg-slate-900 dark:bg-slate-950 text-white pt-4 pb-8 lg:pb-6 rounded-b-[2rem] lg:rounded-b-none shadow-lg relative w-full border-b border-slate-800/60">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+      {/* Header Banner - Konsisten dengan Mahasiswa & Admin, tetap kompak di laptop */}
+      <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-indigo-900 text-white rounded-b-[2.5rem] pt-5 sm:pt-6 pb-6 sm:pb-7 shadow-xl relative overflow-hidden w-full">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
         
         <div className="gsap-rev-header w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
           <div className="flex items-center justify-between gap-3">
