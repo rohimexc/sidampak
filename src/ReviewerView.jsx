@@ -1054,14 +1054,14 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Mhs</p>
               </div>
               <div className="gsap-rev-stat bg-indigo-50 dark:bg-indigo-950/60 rounded-2xl p-3 sm:p-4 border border-indigo-100 dark:border-indigo-800/60 shadow-sm flex flex-col items-center justify-center relative">
-                {pendingLogs.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full animate-ping"></span>}
-                {pendingLogs.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
+                {pendingLogs.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full animate-ping"></span>}
+                {pendingLogs.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
                 <p className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-300">{pendingLogs.length}</p>
                 <p className="text-[10px] font-bold text-indigo-500 dark:text-indigo-300/80 uppercase tracking-wider mt-0.5">Logbook</p>
               </div>
               <div className="gsap-rev-stat bg-emerald-50 dark:bg-emerald-950/50 rounded-2xl p-3 sm:p-4 border border-emerald-100 dark:border-emerald-800/60 shadow-sm flex flex-col items-center justify-center relative">
-                {pendingLaporan.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full animate-ping"></span>}
-                {pendingLaporan.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
+                {pendingLaporan.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-amber-500 rounded-full animate-ping"></span>}
+                {pendingLaporan.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-amber-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
                 <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-300">{pendingLaporan.length}</p>
                 <p className="text-[10px] font-bold text-emerald-600/80 dark:text-emerald-300/80 uppercase tracking-wider mt-0.5">Laporan</p>
               </div>
