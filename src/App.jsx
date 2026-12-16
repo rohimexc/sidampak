@@ -4639,13 +4639,13 @@ const LaporanAkhirView = ({ laporanData, profile, onSave, onBack, showToast, onD
               <h2 className="text-lg font-bold">
                 {isApproved ? 'Laporan Disetujui' : isRevisi ? 'Laporan Perlu Revisi' : 'Laporan Disubmit'}
               </h2>
-              <p className="text-white/90 text-sm mt-1">
-                {isApproved
-                  ? 'Laporan Anda sudah resmi disetujui.'
-                  : isRevisi
-                    ? 'Pembimbing mengembalikan laporan Anda untuk diperbaiki.'
-                    : 'Menunggu verifikasi dari DPL/Mentor.'}
-              </p>
+              {(isApproved || isRevisi) && (
+                <p className="text-white/90 text-sm mt-1">
+                  {isApproved
+                    ? 'Laporan Anda sudah resmi disetujui.'
+                    : 'Pembimbing mengembalikan laporan Anda untuk diperbaiki.'}
+                </p>
+              )}
             </div>
 
             {isRevisi && formData.catatanRevisi && (
