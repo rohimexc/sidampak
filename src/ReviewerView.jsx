@@ -1,4 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+gsap.registerPlugin(ScrollTrigger);
 import {
   Lock, ChevronLeft, ChevronRight, CheckCircle, AlertCircle, FileText, BookOpen,
   Download, Send, Loader2, Search, MapPin, FileWarning, X, HelpCircle, Sun, Moon, RefreshCw, ArrowUpDown
@@ -240,6 +244,8 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const [themeMode, setThemeMode] = useState(() => theme.getInitial());
+  const reviewerRootRef = useRef(null);
+  const hasAnimatedHeaderRef = useRef(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -506,6 +512,58 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     });
     return rows;
   }, [mhsListEnriched, mhsSearchTerm, onlyAtRisk]);
+
+  useEffect(() => {
+    if (isLoadingQueue || selectedMhsId) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const root = reviewerRootRef.current;
+    if (!root) return;
+    const ctx = gsap.context(() => {
+      if (!hasAnimatedHeaderRef.current) {
+        hasAnimatedHeaderRef.current = true;
+        gsap.from('.gsap-rev-header', {
+          y: 14,
+          opacity: 0,
+          duration: 0.4,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+        });
+        gsap.from('.gsap-rev-stat', {
+          y: 14,
+          opacity: 0,
+          duration: 0.4,
+          stagger: 0.06,
+          delay: 0.05,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+        });
+      }
+      ScrollTrigger.batch('.gsap-rev-card', {
+        start: 'top 95%',
+        once: true,
+        onEnter: (batch) =>
+          gsap.fromTo(
+            batch,
+            { y: 18, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.36, stagger: 0.05, ease: 'power2.out', clearProps: 'transform,opacity' },
+          ),
+      });
+      ScrollTrigger.batch('.gsap-rev-mhs-card', {
+        start: 'top 95%',
+        once: true,
+        onEnter: (batch) =>
+          gsap.fromTo(
+            batch,
+            { y: 16, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.36, stagger: 0.05, ease: 'power2.out', clearProps: 'transform,opacity' },
+          ),
+      });
+      ScrollTrigger.refresh();
+    }, root);
+    return () => ctx.revert();
+  }, [isLoadingQueue, selectedMhsId, activeTab, filteredPendingLogs.length, filteredPendingLaporan.length, filteredMhsList.length]);
 
   const handleExportExcel = () => {
     setIsExporting(true);
@@ -832,7 +890,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const totalSelectedCount = selectedLogs.length + selectedLaporans.length;
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 font-sans pb-28">
+    <div ref={reviewerRootRef} className="min-h-screen bg-slate-50 dark:bg-slate-950 font-sans pb-28">
       <PhotoLightbox
         images={lightbox.images}
         index={lightbox.index}
@@ -844,7 +902,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
       <div className="bg-slate-900 dark:bg-slate-950 text-white pt-4 pb-8 lg:pb-6 rounded-b-[2rem] lg:rounded-b-none shadow-lg relative w-full border-b border-slate-800/60">
         <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
         
-        <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+        <div className="gsap-rev-header w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
               <img src="/untad.png" alt="Logo UNTAD" className="h-9 sm:h-11 w-auto object-contain shrink-0" />
@@ -902,17 +960,17 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
           {/* KOLOM KIRI: Ringkasan + Tabs (Sticky di laptop, tanpa double scrollbar) */}
           <aside className="lg:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto space-y-3 mb-4 lg:mb-0">
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-              <div className="bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col items-center justify-center">
+              <div className="gsap-rev-stat bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col items-center justify-center">
                 <p className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white">{mhsList.length}</p>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Mhs</p>
               </div>
-              <div className="bg-indigo-50 dark:bg-indigo-950/60 rounded-2xl p-3 sm:p-4 border border-indigo-100 dark:border-indigo-800/60 shadow-sm flex flex-col items-center justify-center relative">
+              <div className="gsap-rev-stat bg-indigo-50 dark:bg-indigo-950/60 rounded-2xl p-3 sm:p-4 border border-indigo-100 dark:border-indigo-800/60 shadow-sm flex flex-col items-center justify-center relative">
                 {pendingLogs.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full animate-ping"></span>}
                 {pendingLogs.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
                 <p className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-300">{pendingLogs.length}</p>
                 <p className="text-[10px] font-bold text-indigo-500 dark:text-indigo-300/80 uppercase tracking-wider mt-0.5">Logbook</p>
               </div>
-              <div className="bg-emerald-50 dark:bg-emerald-950/50 rounded-2xl p-3 sm:p-4 border border-emerald-100 dark:border-emerald-800/60 shadow-sm flex flex-col items-center justify-center relative">
+              <div className="gsap-rev-stat bg-emerald-50 dark:bg-emerald-950/50 rounded-2xl p-3 sm:p-4 border border-emerald-100 dark:border-emerald-800/60 shadow-sm flex flex-col items-center justify-center relative">
                 {pendingLaporan.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full animate-ping"></span>}
                 {pendingLaporan.length > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
                 <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-300">{pendingLaporan.length}</p>
@@ -1003,7 +1061,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         const mhs = lap.mahasiswa || mhsList.find(m => m.id === lap.nim) || {};
                         const isSelected = selectedLaporans.includes(lap.id);
                         return (
-                          <div key={lap.id} className={`bg-emerald-50/40 dark:bg-slate-800 p-4 sm:p-6 rounded-3xl shadow-sm border transition-colors ${isSelected ? 'border-emerald-400 bg-emerald-100/40 dark:bg-emerald-900/20' : 'border-emerald-100/60 dark:border-slate-700'}`}>
+                          <div key={lap.id} className={`gsap-rev-card bg-emerald-50/40 dark:bg-slate-800 p-4 sm:p-6 rounded-3xl shadow-sm border transition-colors ${isSelected ? 'border-emerald-400 bg-emerald-100/40 dark:bg-emerald-900/20' : 'border-emerald-100/60 dark:border-slate-700'}`}>
                             <div className="flex justify-between items-start mb-4 border-b border-emerald-100/50 dark:border-slate-700 pb-4">
                               <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 pr-3">
                                 <div
@@ -1063,7 +1121,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         const mhs = log.mahasiswa || {};
                         const isSelected = selectedLogs.includes(log.id);
                         return (
-                          <div key={log.id} className={`bg-white dark:bg-slate-800 p-4 sm:p-6 rounded-3xl shadow-sm border transition-colors ${isSelected ? 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-900/20' : 'border-slate-100 dark:border-slate-700 hover:border-slate-200 dark:hover:border-slate-600'}`}>
+                          <div key={log.id} className={`gsap-rev-card bg-white dark:bg-slate-800 p-4 sm:p-6 rounded-3xl shadow-sm border transition-colors ${isSelected ? 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-900/20' : 'border-slate-100 dark:border-slate-700 hover:border-slate-200 dark:hover:border-slate-600'}`}>
                             <div className="flex justify-between items-start mb-4 border-b border-slate-50 pb-4">
                               <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 pr-3">
                                 <div
@@ -1194,7 +1252,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                   const waHref = waLink(mhs.wa, buildReminderMessage(mhs, reviewerInfo));
 
                   return (
-                    <div key={mhs.id} className={`bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm border transition-all group ${mhs._isAtRisk ? 'border-rose-200 dark:border-rose-800/60 shadow-rose-100/40' : 'border-slate-100 dark:border-slate-700 hover:border-indigo-200'}`}>
+                    <div key={mhs.id} className={`gsap-rev-mhs-card bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl sm:rounded-3xl shadow-sm border transition-all group ${mhs._isAtRisk ? 'border-rose-200 dark:border-rose-800/60 shadow-rose-100/40' : 'border-slate-100 dark:border-slate-700 hover:border-indigo-200'}`}>
                       <div
                         role="button"
                         tabIndex={0}

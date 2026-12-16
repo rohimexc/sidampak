@@ -325,10 +325,20 @@ function sendWhatsApp_(nomor, message) {
       };
     }
 
+    let cleanNumber = String(nomor || '').replace(/\D/g, '');
+    if (cleanNumber.indexOf('0') === 0) cleanNumber = '62' + cleanNumber.slice(1);
+    else if (cleanNumber.indexOf('8') === 0) cleanNumber = '62' + cleanNumber;
+    if (cleanNumber.length < 9) {
+      return {
+        success: false,
+        error: 'Nomor WhatsApp tujuan tidak valid.'
+      };
+    }
+
     const params = {
       api_key: apiKey.trim(),
       sender: WHATSAPP_SENDER_,
-      number: nomor,
+      number: cleanNumber,
       message: message,
       footer: WHATSAPP_FOOTER_
     };

@@ -1,4 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+gsap.registerPlugin(ScrollTrigger);
 import { 
   User, Lock, BookOpen, Clock, FileText, Camera, MapPin, 
   CheckCircle, AlertCircle, Plus, ChevronLeft, LogOut, 
@@ -2213,6 +2217,75 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const dashboardRootRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const root = dashboardRootRef.current;
+    if (!root) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.gsap-mhs-hero', {
+        y: 16,
+        opacity: 0,
+        duration: 0.45,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      });
+      gsap.from('.gsap-mhs-summary', {
+        y: 20,
+        opacity: 0,
+        duration: 0.5,
+        delay: 0.08,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+      });
+      ScrollTrigger.batch('.gsap-mhs-reveal', {
+        start: 'top 92%',
+        once: true,
+        onEnter: (batch) =>
+          gsap.fromTo(
+            batch,
+            { y: 18, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.45, stagger: 0.08, ease: 'power2.out', clearProps: 'transform,opacity' },
+          ),
+      });
+      ScrollTrigger.batch('.gsap-mk-card', {
+        start: 'top 94%',
+        once: true,
+        onEnter: (batch) =>
+          gsap.fromTo(
+            batch,
+            { y: 16, opacity: 0, scale: 0.97 },
+            { y: 0, opacity: 1, scale: 1, duration: 0.4, stagger: 0.05, ease: 'power2.out', clearProps: 'transform,opacity' },
+          ),
+      });
+    }, root);
+    return () => ctx.revert();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const root = dashboardRootRef.current;
+    if (!root) return;
+    const ctx = gsap.context(() => {
+      ScrollTrigger.batch('.gsap-logbook-card', {
+        start: 'top 95%',
+        once: true,
+        onEnter: (batch) =>
+          gsap.fromTo(
+            batch,
+            { y: 18, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.38, stagger: 0.06, ease: 'power2.out', clearProps: 'transform,opacity' },
+          ),
+      });
+      ScrollTrigger.refresh();
+    }, root);
+    return () => ctx.revert();
+  }, [logbooks.length, logbookFilter]);
 
   // Menghitung semua jam asalkan statusnya BUKAN 'Draf'
   const mkProgress = useMemo(() => {
@@ -2419,10 +2492,10 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 pb-20 relative">
+    <div ref={dashboardRootRef} className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 pb-20 relative">
       <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-indigo-900 text-white rounded-b-[2.5rem] px-6 pt-6 sm:pt-8 pb-24 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-3xl mix-blend-screen"></div>
-        <div className="max-w-6xl mx-auto w-full relative z-10 mb-2">
+        <div className="gsap-mhs-hero max-w-6xl mx-auto w-full relative z-10 mb-2">
           <div className="flex items-center justify-between gap-3 mb-3">
             <p className="text-indigo-200 font-bold text-[11px] sm:text-xs tracking-wider uppercase whitespace-nowrap">
               Dashboard Mahasiswa
@@ -2477,7 +2550,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         </div>
       </div>
 
-      <div className="px-6 -mt-16 relative z-20 mb-6 max-w-6xl mx-auto w-full">
+      <div className="gsap-mhs-summary px-6 -mt-16 relative z-20 mb-6 max-w-6xl mx-auto w-full">
         <div 
           onClick={onViewAllLogs}
           role="button"
@@ -2543,7 +2616,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
 
         <div className="flex flex-col lg:grid lg:grid-cols-12 lg:gap-8 lg:items-start">
           {visibleTimeline.length > 0 && (
-            <div className="lg:col-start-6 lg:col-span-7 lg:row-start-1 mb-6 lg:mb-0">
+            <div className="gsap-mhs-reveal lg:col-start-6 lg:col-span-7 lg:row-start-1 mb-6 lg:mb-0">
               <div className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
                 <div className="flex items-center justify-between gap-2 mb-4">
                   <h2 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -2694,7 +2767,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 gap-4 mb-8">
           {mkProgress.map(mk => (
-            <div key={mk.id} className="bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col items-center justify-center relative overflow-hidden group hover:shadow-md transition-shadow">
+            <div key={mk.id} className="gsap-mk-card bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col items-center justify-center relative overflow-hidden group hover:shadow-md transition-shadow">
               <div className="relative w-20 h-20 mb-3">
                 <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
                   <path strokeDasharray="100, 100" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#F1F5F9" strokeWidth="3" />
@@ -2833,7 +2906,7 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
             .filter((lb) => matchesLogbookStatusFilter(lb, logbookFilter))
             .slice(0, 5)
             .map(lb => (
-            <div key={lb.id} className={`relative bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border transition-colors group overflow-hidden
+            <div key={lb.id} className={`gsap-logbook-card relative bg-white dark:bg-slate-800 p-5 rounded-[2rem] shadow-sm border transition-colors group overflow-hidden
               ${lb.status.includes('Revisi') ? 'border-rose-200 shadow-rose-100/50' : 'border-slate-100 dark:border-slate-700 hover:border-indigo-100'}`}>
               
               {lb.status.includes('Revisi') && lb.catatanRevisi && (
@@ -3239,6 +3312,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
   const indexOfFirstEntry = indexOfLastEntry - entriesPerPage;
   const currentEntries = entriesPerPage === 'all' ? filteredData : filteredData.slice(indexOfFirstEntry, indexOfLastEntry);
   const totalPages = entriesPerPage === 'all' ? 1 : Math.ceil(filteredData.length / entriesPerPage);
+  const exportableData = useMemo(() => filteredData.filter(lb => lb.status !== 'Draf'), [filteredData]);
 
   const requestSort = (key) => {
     let direction = 'asc';
@@ -3258,8 +3332,8 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
     .replace(/'/g, '&#39;');
 
   const exportToCSV = () => {
-    if (filteredData.length === 0) {
-      showToast && showToast('Tidak ada data logbook untuk diekspor.', 'error');
+    if (exportableData.length === 0) {
+      showToast && showToast('Tidak ada logbook non-draf untuk diekspor.', 'error');
       return;
     }
 
@@ -3274,7 +3348,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
     ];
 
     const headers = ['Tanggal', 'Kegiatan', 'Durasi (Jam)', 'Deskripsi', 'Dokumentasi', 'Pemetaan Matkul', 'Status', 'Paraf Mentor'].map(escapeCsvCell);
-    const rows = filteredData.map(lb => [
+    const rows = exportableData.map(lb => [
       escapeCsvCell(formatDateIndoShort(lb.tanggal)),
       escapeCsvCell((lb.kegiatan || []).join(', ')),
       escapeCsvCell(lb.durasi),
@@ -3329,12 +3403,12 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast && showToast(`File CSV (${filteredData.length} logbook) berhasil diunduh.`, 'success');
+    showToast && showToast(`File CSV (${exportableData.length} logbook) berhasil diunduh.`, 'success');
   };
 
   const exportToPDF = async () => {
-    if (filteredData.length === 0) {
-      showToast && showToast('Tidak ada data logbook untuk dicetak ke PDF.', 'error');
+    if (exportableData.length === 0) {
+      showToast && showToast('Tidak ada logbook non-draf untuk dicetak ke PDF.', 'error');
       return;
     }
     if (isExportingPdf) return;
@@ -3343,7 +3417,7 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
     try {
       let tableHtml = '<table class="data-table"><thead><tr><th width="70">Tanggal</th><th width="120">Kegiatan</th><th width="50">Durasi</th><th>Deskripsi</th><th width="100">Dokumentasi</th><th width="120">Pemetaan Matkul</th><th width="80">Status</th><th width="80">Paraf Mentor</th></tr></thead><tbody>';
 
-      filteredData.forEach(lb => {
+      exportableData.forEach(lb => {
         let imagesHtml = '-';
         if (lb.foto && lb.foto.length > 0) {
           imagesHtml = `<div class="doc-images">${lb.foto.map(img => `<img src="${escapeHtml(getSafeImageUrl(img))}" />`).join('')}</div>`;
@@ -3572,21 +3646,21 @@ const LogbookTableView = ({ logbooks, onBack, profile, onEditLogbook, onDeleteLo
           <div className="flex gap-2">
             <button
               onClick={exportToCSV}
-              disabled={filteredData.length === 0}
+              disabled={exportableData.length === 0}
               className="flex-1 flex justify-center items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 py-2.5 px-3 rounded-xl text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span>Excel (CSV){filteredData.length > 0 ? ` (${filteredData.length})` : ''}</span>
+              <span>Excel (CSV){exportableData.length > 0 ? ` (${exportableData.length})` : ''}</span>
             </button>
             <button
               onClick={exportToPDF}
-              disabled={filteredData.length === 0 || isExportingPdf}
+              disabled={exportableData.length === 0 || isExportingPdf}
               className="flex-1 flex justify-center items-center gap-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 py-2.5 px-3 rounded-xl text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isExportingPdf ? (
                 <><ButtonSpinner className="w-4 h-4 shrink-0" /> <span>Menyiapkan PDF...</span></>
               ) : (
-                <><Printer className="w-4 h-4 shrink-0" /> <span>PDF{filteredData.length > 0 ? ` (${filteredData.length})` : ''}</span></>
+                <><Printer className="w-4 h-4 shrink-0" /> <span>PDF{exportableData.length > 0 ? ` (${exportableData.length})` : ''}</span></>
               )}
             </button>
           </div>
