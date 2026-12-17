@@ -123,6 +123,19 @@ async function queue(db, reviewer) {
   }
   const studentByNim = new Map(students.map((row) => [row.NIM, { nama: row.Nama, nim: row.NIM }]));
   const courseNames = new Map(courses.map((row) => [JSON.stringify([row.NIM, row.KodeMK]), row.NamaMatakuliah]));
+  const coursesByNim = new Map();
+  const activeProgramByNim = new Map();
+  assignments.forEach((row) => {
+    if (row.NIM && row.ProgramID) activeProgramByNim.set(row.NIM, row.ProgramID);
+  });
+  courses.forEach((row) => {
+    if (!row.NIM) return;
+    const activePid = activeProgramByNim.get(row.NIM);
+    if (activePid && row.ProgramID && row.ProgramID !== activePid) return;
+    const list = coursesByNim.get(row.NIM) || [];
+    list.push({ id: row.ID, kode: row.KodeMK, nama: row.NamaMatakuliah, sks: row.SKS });
+    coursesByNim.set(row.NIM, list);
+  });
   const pending = (row) => row.Status === config.pending;
   return {
     reviewer: role === "mentor" ? { role, nama, email: identifier } : { role, nama, nuptk: identifier },
@@ -132,7 +145,12 @@ async function queue(db, reviewer) {
       log.pemetaanMk = log.pemetaanMk.map(({ kodeMk, jam }) => ({
         kodeMk, jam, nama: courseNames.get(JSON.stringify([row.NIM, kodeMk])) || kodeMk,
       }));
-      return { ...log, nim: row.NIM, mahasiswa: studentByNim.get(row.NIM) ?? null };
+      return {
+        ...log,
+        nim: row.NIM,
+        mahasiswa: studentByNim.get(row.NIM) ?? null,
+        mataKuliah: coursesByNim.get(row.NIM) || [],
+      };
     }),
     pendingLaporan: reports.filter(pending).map((row) => ({
       ...toLaporan(row), nim: row.NIM, mahasiswa: studentByNim.get(row.NIM) ?? null,
@@ -166,7 +184,7 @@ async function detail(db, reviewer, nim) {
   };
 }
 
-async function review(db, reviewer, { action, type, id, catatan }) {
+async function review(db, reviewer, { action, type, id, catatan, pemetaanMk }) {
   if (!["laporan", "logbook"].includes(type) ||
       !(typeof id === "string" && id.trim() || typeof id === "number" && Number.isSafeInteger(id))) {
     throw new ReviewerError("Jenis atau ID data tidak valid.", "VALIDATION");
@@ -176,7 +194,8 @@ async function review(db, reviewer, { action, type, id, catatan }) {
     throw new ReviewerError("Catatan revisi tidak boleh kosong.", "VALIDATION");
   }
   const table = type === "laporan" ? "Laporan" : "Logbook";
-  const row = result(await db.from(table).select("ID,NIM,Status").eq("ID", id).maybeSingle());
+  const selectCols = type === "logbook" ? "ID,NIM,Status,Durasi,PemetaanMatkul" : "ID,NIM,Status";
+  const row = result(await db.from(table).select(selectCols).eq("ID", id).maybeSingle());
   if (!row) throw new ReviewerError("Data tidak ditemukan.", "NOT_FOUND");
   await requireAssignment(db, reviewer, row.NIM);
   const mentor = reviewer.role === "mentor";
@@ -189,6 +208,24 @@ async function review(db, reviewer, { action, type, id, catatan }) {
     DiperbaruiPada: new Date().toISOString(),
   };
   if (revisi) patch.CatatanRevisi = catatan;
+  let updatedPemetaan = null;
+  if (!revisi && !mentor && type === "logbook" && Array.isArray(pemetaanMk)) {
+    const cleaned = pemetaanMk
+      .map((item) => ({ kodeMk: String(item?.kodeMk || "").trim(), jam: Number(item?.jam) || 0 }))
+      .filter((item) => item.kodeMk && item.jam > 0);
+    const totalJam = cleaned.reduce((sum, item) => sum + item.jam, 0);
+    const durasi = Number(row.Durasi) || 0;
+    if (totalJam !== durasi) {
+      throw new ReviewerError(`Total jam pemetaan (${totalJam} jam) harus sama dengan durasi logbook (${durasi} jam).`, "VALIDATION");
+    }
+    const validCourses = await readRows(db, "MkRekognisi", (q) => q.eq("NIM", row.NIM), "KodeMK");
+    const validCodes = new Set(validCourses.map((c) => c.KodeMK));
+    if (validCodes.size > 0 && cleaned.some((item) => !validCodes.has(item.kodeMk))) {
+      throw new ReviewerError("Terdapat kode mata kuliah yang tidak terdaftar pada profil mahasiswa.", "VALIDATION");
+    }
+    patch.PemetaanMatkul = typeof row.PemetaanMatkul === "string" ? JSON.stringify(cleaned) : cleaned;
+    updatedPemetaan = cleaned;
+  }
   let update = db.from(table).update(patch).eq("ID", row.ID).eq("NIM", row.NIM);
   update = row.Status === null ? update.is("Status", null) : update.eq("Status", row.Status);
   const saved = result(await update.select("ID").maybeSingle());
@@ -215,7 +252,52 @@ async function review(db, reviewer, { action, type, id, catatan }) {
     url: "/",
     tag: `sidampak-student-${type}-${row.NIM}`,
   }).catch(() => {});
-  return { id: saved.ID, status: patch.Status };
+  return { id: saved.ID, status: patch.Status, ...(updatedPemetaan ? { pemetaanMk: updatedPemetaan } : {}) };
+}
+
+async function updateLogbookMkDpl(db, reviewer, { id, pemetaanMk }) {
+  if (reviewer.role !== "dpl") {
+    throw new ReviewerError("Hanya DPL yang dapat mengubah pemetaan mata kuliah.", "FORBIDDEN");
+  }
+  if (!(typeof id === "string" && id.trim() || typeof id === "number" && Number.isSafeInteger(id))) {
+    throw new ReviewerError("ID logbook tidak valid.", "VALIDATION");
+  }
+  if (!Array.isArray(pemetaanMk)) {
+    throw new ReviewerError("Data pemetaan mata kuliah wajib diisi.", "VALIDATION");
+  }
+  const row = result(await db.from("Logbook").select("ID,NIM,Status,Durasi,PemetaanMatkul").eq("ID", id).maybeSingle());
+  if (!row) throw new ReviewerError("Logbook tidak ditemukan.", "NOT_FOUND");
+  await requireAssignment(db, reviewer, row.NIM);
+  if (row.Status !== "Disetujui") {
+    throw new ReviewerError("Pemetaan langsung hanya untuk logbook berstatus Disetujui.", "FORBIDDEN");
+  }
+
+  const cleaned = pemetaanMk
+    .map((item) => ({ kodeMk: String(item?.kodeMk || "").trim(), jam: Number(item?.jam) || 0 }))
+    .filter((item) => item.kodeMk && item.jam > 0);
+  const totalJam = cleaned.reduce((sum, item) => sum + item.jam, 0);
+  const durasi = Number(row.Durasi) || 0;
+  if (totalJam !== durasi) {
+    throw new ReviewerError(`Total jam pemetaan (${totalJam} jam) harus sama dengan durasi logbook (${durasi} jam).`, "VALIDATION");
+  }
+  const validCourses = await readRows(db, "MkRekognisi", (q) => q.eq("NIM", row.NIM), "KodeMK");
+  const validCodes = new Set(validCourses.map((c) => c.KodeMK));
+  if (validCodes.size > 0 && cleaned.some((item) => !validCodes.has(item.kodeMk))) {
+    throw new ReviewerError("Terdapat kode mata kuliah yang tidak terdaftar pada profil mahasiswa.", "VALIDATION");
+  }
+
+  const stored = typeof row.PemetaanMatkul === "string" ? JSON.stringify(cleaned) : cleaned;
+  const saved = result(
+    await db
+      .from("Logbook")
+      .update({ PemetaanMatkul: stored, DiperbaruiPada: new Date().toISOString() })
+      .eq("ID", row.ID)
+      .eq("NIM", row.NIM)
+      .select("ID")
+      .maybeSingle(),
+  );
+  if (!saved) throw new ReviewerError("Gagal memperbarui pemetaan mata kuliah.", "EXCEPTION");
+  return { id: saved.ID, status: row.Status, pemetaanMk: cleaned };
 }
 
 async function bulkApprove(db, reviewer, { logbookIds = [], laporanIds = [] }) {
@@ -314,6 +396,7 @@ export function createReviewerHandler(db, secret) {
       const body = await request.json().catch(() => null);
       const allowedActions = [
         "getReviewerQueue", "getMahasiswaDetailForReviewer", "reviewApprove", "reviewRevisi", "reviewBulkApprove",
+        "updateLogbookMkDpl",
         "subscribePush", "unsubscribePush", "testPush", "notifyReviewerPush",
         "subscribeStudentPush", "unsubscribeStudentPush", "testStudentPush",
       ];
@@ -355,6 +438,7 @@ export function createReviewerHandler(db, secret) {
         case "getReviewerQueue": data = await queue(db, reviewer); break;
         case "getMahasiswaDetailForReviewer": data = await detail(db, reviewer, body.nim); break;
         case "reviewBulkApprove": data = await bulkApprove(db, reviewer, body); break;
+        case "updateLogbookMkDpl": data = await updateLogbookMkDpl(db, reviewer, body); break;
         case "subscribePush": data = await savePushSubscription(db, reviewer, body.subscription, request.headers.get("user-agent") || ""); break;
         case "unsubscribePush": data = await removePushSubscription(db, reviewer, body.endpoint); break;
         case "testPush":

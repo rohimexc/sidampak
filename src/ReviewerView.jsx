@@ -6,7 +6,7 @@ gsap.registerPlugin(ScrollTrigger);
 import {
   Lock, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Calendar, CheckCircle, AlertCircle, FileText, BookOpen,
   Download, Send, Loader2, Search, MapPin, FileWarning, X, HelpCircle, Sun, Moon, RefreshCw, ArrowUpDown,
-  Smartphone, Copy, Bell, BellOff
+  Smartphone, Copy, Bell, BellOff, Pencil
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import * as XLSX from 'xlsx';
@@ -337,6 +337,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [detailData, setDetailData] = useState(null);
 
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [mkEditByLogId, setMkEditByLogId] = useState({});
   const [approveConfirm, setApproveConfirm] = useState(null);
   const [detailLogFilter, setDetailLogFilter] = useState('all');
   const [revisiModal, setRevisiModal] = useState({ isOpen: false, itemId: null, type: '', text: '' });
@@ -666,7 +667,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const nextApprovedStatus = reviewerInfo?.role === 'mentor' ? 'Menunggu Persetujuan DPL' : 'Disetujui';
   const nextRevisiStatus = reviewerInfo?.role === 'mentor' ? 'Revisi Mentor' : 'Revisi DPL';
 
-  const applyLocalStatusUpdate = (type, ids, nextStatus, catatanRevisi = null) => {
+  const applyLocalStatusUpdate = (type, ids, nextStatus, catatanRevisi = null, updatedPemetaan = null) => {
     const idSet = new Set(ids.map(String));
     if (type === 'laporan') {
       setPendingLaporan(prev => prev.filter(item => !idSet.has(String(item.id))));
@@ -687,7 +688,12 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
           ...prev,
           logbooks: (prev.logbooks || []).map(l =>
             idSet.has(String(l.id))
-              ? { ...l, status: nextStatus, ...(catatanRevisi !== null ? { catatanRevisi } : {}) }
+              ? {
+                  ...l,
+                  status: nextStatus,
+                  ...(catatanRevisi !== null ? { catatanRevisi } : {}),
+                  ...(updatedPemetaan ? { pemetaanMk: updatedPemetaan } : {}),
+                }
               : l
           ),
         };
@@ -695,12 +701,155 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     }
   };
 
-  const handleApprove = async (id, type) => {
+  const startMkEdit = (log) => {
+    const initial = (log.pemetaanMk || [])
+      .map((p) => ({ kodeMk: p.kodeMk, jam: Number(p.jam) || 0 }))
+      .filter((p) => p.kodeMk && p.jam > 0);
+    setMkEditByLogId((prev) => ({ ...prev, [log.id]: initial }));
+  };
+
+  const cancelMkEdit = (logId) => {
+    setMkEditByLogId((prev) => {
+      const next = { ...prev };
+      delete next[logId];
+      return next;
+    });
+  };
+
+  const updateMkEditJam = (logId, kodeMk, valStr) => {
+    const jam = Math.max(0, parseInt(valStr, 10) || 0);
+    setMkEditByLogId((prev) => {
+      const current = prev[logId] || [];
+      const filtered = current.filter((m) => m.kodeMk !== kodeMk);
+      if (jam > 0) filtered.push({ kodeMk, jam });
+      return { ...prev, [logId]: filtered };
+    });
+  };
+
+  const renderDplMkEditor = (log, mkList, opts = {}) => {
+    const draft = mkEditByLogId[log.id];
+    if (!draft) return null;
+    const { allowSaveOnly = false, hasApprovedLaporan = false } = opts;
+    const totalJam = draft.reduce((sum, m) => sum + (Number(m.jam) || 0), 0);
+    const durasi = Number(log.durasi) || 0;
+    const isValid = totalJam === durasi;
+    const isSaving = actionLoadingId === log.id;
+    return (
+      <div className="mt-3 bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold text-indigo-900 dark:text-indigo-200">
+            Atur Ulang MK Rekognisi
+          </span>
+          <div className="flex items-center gap-2">
+            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg ${isValid ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300' : 'bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300'}`}>
+              {totalJam} / {durasi} Jam
+            </span>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => cancelMkEdit(log.id)}
+              className="text-[10px] font-bold text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+        {allowSaveOnly && hasApprovedLaporan && (
+          <p className="text-[10px] font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/50 rounded-xl px-2.5 py-1.5">
+            Catatan: Laporan Akhir sudah Disetujui, pastikan perubahan MK ini sudah sesuai.
+          </p>
+        )}
+        <div className="space-y-2">
+          {(mkList || []).map((mk) => {
+            const val = draft.find((m) => m.kodeMk === mk.kode)?.jam || '';
+            return (
+              <div key={mk.kode} className="flex items-center gap-2 bg-white dark:bg-slate-800 px-3 py-2 rounded-xl border border-indigo-100 dark:border-slate-700">
+                <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">{mk.nama}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max={durasi}
+                  disabled={isSaving}
+                  placeholder="0"
+                  value={val}
+                  onChange={(e) => updateMkEditJam(log.id, mk.kode, e.target.value)}
+                  className="w-16 p-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-lg text-center text-xs font-bold text-indigo-600 dark:text-indigo-400 outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
+                />
+                <span className="text-[10px] font-bold text-slate-400">Jam</span>
+              </div>
+            );
+          })}
+          {(!mkList || mkList.length === 0) && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">Mahasiswa belum memiliki daftar MK Rekognisi.</p>
+          )}
+        </div>
+        {!isValid && (
+          <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+            Samakan total jam pemetaan menjadi {durasi} jam untuk dapat menyimpan.
+          </p>
+        )}
+        {allowSaveOnly && (
+          <button
+            type="button"
+            disabled={!isValid || isSaving}
+            onClick={() => handleSaveApprovedLogbookMk(log.id, durasi)}
+            className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+          >
+            {isSaving ? <ButtonSpinner className="w-3.5 h-3.5" /> : <CheckCircle className="w-3.5 h-3.5" />}
+            Simpan Pemetaan MK
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const handleSaveApprovedLogbookMk = async (id, logDurasi) => {
+    const editedMk = mkEditByLogId[id];
+    if (!editedMk) return;
+    const total = editedMk.reduce((s, m) => s + (Number(m.jam) || 0), 0);
+    if (total !== Number(logDurasi)) {
+      showToast(`Total jam pemetaan (${total} jam) harus sama dengan durasi (${logDurasi} jam).`, 'error');
+      return;
+    }
     setActionLoadingId(id);
     try {
-      const res = await api.reviewApprove(type, id, reviewerToken);
-      applyLocalStatusUpdate(type, [id], res?.status || nextApprovedStatus);
-      showToast(`${type === 'laporan' ? 'Laporan' : 'Logbook'} disetujui!`, 'success');
+      const res = await api.reviewUpdateLogbookMk(id, reviewerToken, editedMk);
+      setDetailData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          logbooks: (prev.logbooks || []).map((l) =>
+            String(l.id) === String(id) ? { ...l, pemetaanMk: res?.pemetaanMk || editedMk } : l
+          ),
+        };
+      });
+      cancelMkEdit(id);
+      showToast('Pemetaan MK Rekognisi berhasil diperbarui!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gagal memperbarui pemetaan MK.', 'error');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleApprove = async (id, type, logDurasi = null) => {
+    const editedMk = type === 'logbook' ? mkEditByLogId[id] : undefined;
+    if (editedMk && logDurasi !== null) {
+      const total = editedMk.reduce((s, m) => s + (Number(m.jam) || 0), 0);
+      if (total !== Number(logDurasi)) {
+        showToast(`Total jam pemetaan (${total} jam) harus sama dengan durasi (${logDurasi} jam).`, 'error');
+        return;
+      }
+    }
+    setActionLoadingId(id);
+    try {
+      const res = await api.reviewApprove(type, id, reviewerToken, editedMk);
+      applyLocalStatusUpdate(type, [id], res?.status || nextApprovedStatus, null, res?.pemetaanMk || null);
+      if (editedMk) cancelMkEdit(id);
+      showToast(
+        editedMk ? 'Logbook disetujui & pemetaan MK diperbarui!' : `${type === 'laporan' ? 'Laporan' : 'Logbook'} disetujui!`,
+        'success',
+      );
     } catch (err) {
       showToast(err.message || 'Gagal menyetujui.', 'error');
     } finally {
@@ -1270,25 +1419,48 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                       </div>
                     )}
                     
-                    <div className="bg-indigo-50/50 dark:bg-indigo-900/20 px-3 py-2.5 rounded-xl text-[11px] font-medium text-indigo-800 dark:text-indigo-200 border border-indigo-50 dark:border-indigo-800/40 flex items-center gap-2">
-                      <BookOpen className="w-4 h-4 text-indigo-500 shrink-0" /> 
-                      <span className="truncate">{getLogMkNames(log, detailData.mataKuliah)}</span>
-                    </div>
+                    {mkEditByLogId[log.id] ? (
+                      renderDplMkEditor(log, detailData.mataKuliah, {
+                        allowSaveOnly: log.status === 'Disetujui',
+                        hasApprovedLaporan: mhsLaporans.some((l) => l.status === 'Disetujui'),
+                      })
+                    ) : (
+                      <div className="bg-indigo-50/50 dark:bg-indigo-900/20 px-3 py-2.5 rounded-xl text-[11px] font-medium text-indigo-800 dark:text-indigo-200 border border-indigo-50 dark:border-indigo-800/40 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <BookOpen className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="truncate">{getLogMkNames(log, detailData.mataKuliah) || 'Belum dipetakan'}</span>
+                        </div>
+                        {isDplReviewer && (log.status === myPendingStatus || log.status === 'Disetujui') && (detailData.mataKuliah || []).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => startMkEdit(log)}
+                            className="shrink-0 text-[10px] font-bold text-indigo-600 dark:text-indigo-300 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 px-2 py-1 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-900/40 flex items-center gap-1"
+                          >
+                            <Pencil className="w-3 h-3" /> Ubah MK
+                          </button>
+                        )}
+                      </div>
+                    )}
 
-                    {log.status === myPendingStatus ? (
+                    {log.status === myPendingStatus ? (() => {
+                      const editDraft = mkEditByLogId[log.id];
+                      const editMismatch = editDraft && editDraft.reduce((s, m) => s + (Number(m.jam) || 0), 0) !== Number(log.durasi);
+                      return (
                       <div className="flex gap-2 sm:gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
                         <button
-                          onClick={() => handleApprove(log.id, 'logbook')}
-                          disabled={actionLoadingId === log.id}
-                          className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-70 active:scale-95 shadow-sm shadow-emerald-500/20"
+                          onClick={() => handleApprove(log.id, 'logbook', log.durasi)}
+                          disabled={actionLoadingId === log.id || editMismatch}
+                          className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-60 active:scale-95 shadow-sm shadow-emerald-500/20"
                         >
-                          {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui
+                          {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
+                          {editDraft ? 'Setujui & Simpan MK' : 'Setujui'}
                         </button>
                         <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-300 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors active:scale-95 flex items-center justify-center gap-1.5">
                           <AlertCircle className="w-4 h-4" /> Minta Revisi
                         </button>
                       </div>
-                    ) : log.status === otherPendingStatus ? (
+                      );
+                    })() : log.status === otherPendingStatus ? (
                       <p className="mt-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3 py-2 rounded-xl">
                         {otherStageNote}
                       </p>
@@ -1859,13 +2031,26 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                                 </div>
                               )}
 
-                              {log.pemetaanMk && log.pemetaanMk.length > 0 && (
+                              {mkEditByLogId[log.id] ? (
+                                renderDplMkEditor(log, log.mataKuliah)
+                              ) : ((log.pemetaanMk && log.pemetaanMk.length > 0) || (reviewerInfo?.role === 'dpl' && (log.mataKuliah || []).length > 0)) && (
                                 <div className="mt-4 bg-indigo-50/50 dark:bg-indigo-900/20 px-3.5 py-3 rounded-2xl border border-indigo-50 dark:border-indigo-800/40">
-                                  <p className="text-[9px] sm:text-[10px] font-bold text-indigo-600 dark:text-indigo-300 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                    <BookOpen className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" /> Mata Kuliah Rekognisi
-                                  </p>
+                                  <div className="flex items-center justify-between gap-2 mb-2">
+                                    <p className="text-[9px] sm:text-[10px] font-bold text-indigo-600 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                                      <BookOpen className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" /> Mata Kuliah Rekognisi
+                                    </p>
+                                    {reviewerInfo?.role === 'dpl' && (log.mataKuliah || []).length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => startMkEdit(log)}
+                                        className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 px-2.5 py-1 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-900/40 flex items-center gap-1"
+                                      >
+                                        <Pencil className="w-3 h-3" /> Ubah MK
+                                      </button>
+                                    )}
+                                  </div>
                                   <div className="flex flex-wrap gap-2">
-                                    {log.pemetaanMk.map((pem, i) => (
+                                    {(log.pemetaanMk || []).map((pem, i) => (
                                       <span key={i} className="text-[10px] sm:text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 bg-white dark:bg-slate-900 border border-indigo-100 dark:border-indigo-800/40 px-2.5 py-1.5 rounded-lg break-words shadow-sm">
                                         {pem.nama} <span className="text-indigo-400 font-bold ml-1">· {pem.jam} jam</span>
                                       </span>
@@ -1875,18 +2060,25 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                               )}
                             </div>
 
+                            {(() => {
+                              const editDraft = mkEditByLogId[log.id];
+                              const editMismatch = editDraft && editDraft.reduce((s, m) => s + (Number(m.jam) || 0), 0) !== Number(log.durasi);
+                              return (
                             <div className="flex gap-2 sm:gap-4 pt-4 border-t border-slate-50 dark:border-slate-700 pl-0 sm:pl-11">
                               <button
-                                onClick={() => handleApprove(log.id, 'logbook')}
-                                disabled={actionLoadingId === log.id || isBulkApproving}
-                                className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all active:scale-95 flex justify-center items-center gap-2 disabled:opacity-70"
+                                onClick={() => handleApprove(log.id, 'logbook', log.durasi)}
+                                disabled={actionLoadingId === log.id || isBulkApproving || editMismatch}
+                                className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all active:scale-95 flex justify-center items-center gap-2 disabled:opacity-60"
                               >
-                                {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui
+                                {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />}
+                                {editDraft ? 'Setujui & Simpan MK' : 'Setujui'}
                               </button>
                               <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold transition-all active:scale-95 flex justify-center items-center gap-2">
                                 <AlertCircle className="w-4 h-4" /> Minta Revisi
                               </button>
                             </div>
+                              );
+                            })()}
                           </div>
                         );
                       })}

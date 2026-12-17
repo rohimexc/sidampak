@@ -582,8 +582,16 @@ export const api = {
     cacheClearPrefix(`reviewerQueue_${token}`);
     cacheClearPrefix(`reviewerDetail_${token}`);
   },
-  reviewApprove: async (type, id, token) => {
-    const result = await reviewerRequest('reviewApprove', { type, id, token });
+  reviewApprove: async (type, id, token, pemetaanMk = null) => {
+    const payload = { type, id, token };
+    if (Array.isArray(pemetaanMk)) payload.pemetaanMk = pemetaanMk;
+    const result = await reviewerRequest('reviewApprove', payload);
+    cacheClearPrefix(`reviewerQueue_${token}`);
+    cacheClearPrefix(`reviewerDetail_${token}`);
+    return result;
+  },
+  reviewUpdateLogbookMk: async (id, token, pemetaanMk) => {
+    const result = await reviewerRequest('updateLogbookMkDpl', { id, token, pemetaanMk });
     cacheClearPrefix(`reviewerQueue_${token}`);
     cacheClearPrefix(`reviewerDetail_${token}`);
     return result;
