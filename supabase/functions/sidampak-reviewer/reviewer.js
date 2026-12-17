@@ -1,4 +1,8 @@
 import { arrayValue, buildSummary } from "./summary.js";
+import {
+  savePushSubscription, removePushSubscription, sendPushToReviewer, notifyNextReviewerForNim,
+  saveStudentPushSubscription, removeStudentPushSubscription, sendPushToStudent,
+} from "./push.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -189,6 +193,28 @@ async function review(db, reviewer, { action, type, id, catatan }) {
   update = row.Status === null ? update.is("Status", null) : update.eq("Status", row.Status);
   const saved = result(await update.select("ID").maybeSingle());
   if (!saved) throw new ReviewerError("Status sudah berubah. Muat ulang dan coba lagi.", "CONFLICT");
+  if (!revisi && mentor) {
+    // Teruskan notifikasi Web Push ke DPL di latar belakang
+    notifyNextReviewerForNim(db, { nim: row.NIM, type, targetRole: "dpl" }).catch(() => {});
+  }
+  const itemLabel = type === "laporan" ? "Laporan Akhir" : "Logbook";
+  const studentTitle = revisi
+    ? `${itemLabel} Perlu Revisi`
+    : mentor
+      ? `${itemLabel} Disetujui Mentor`
+      : `${itemLabel} Disetujui`;
+  const studentBody = revisi
+    ? `${mentor ? "Mentor" : "DPL"} meminta revisi: "${String(catatan).trim().slice(0, 90)}"`
+    : mentor
+      ? `${itemLabel} Anda telah disetujui Mentor dan diteruskan ke DPL.`
+      : `${itemLabel} Anda telah resmi disetujui oleh DPL.`;
+  sendPushToStudent(db, {
+    nim: row.NIM,
+    title: studentTitle,
+    body: studentBody,
+    url: "/",
+    tag: `sidampak-student-${type}-${row.NIM}`,
+  }).catch(() => {});
   return { id: saved.ID, status: patch.Status };
 }
 
@@ -231,6 +257,43 @@ async function bulkApprove(db, reviewer, { logbookIds = [], laporanIds = [] }) {
     approveBatch("Laporan", lapIds),
   ]);
 
+  if (approvedLogbookIds.length > 0 || approvedLaporanIds.length > 0) {
+    const nimCounts = new Map();
+    if (approvedLogbookIds.length > 0) {
+      const lbNims = await readRows(db, "Logbook", (q) => q.in("ID", approvedLogbookIds), "NIM");
+      lbNims.forEach((r) => {
+        if (!r.NIM) return;
+        nimCounts.set(r.NIM, (nimCounts.get(r.NIM) || 0) + 1);
+      });
+    }
+    if (approvedLaporanIds.length > 0) {
+      const lapNims = await readRows(db, "Laporan", (q) => q.in("ID", approvedLaporanIds), "NIM");
+      lapNims.forEach((r) => {
+        if (!r.NIM) return;
+        nimCounts.set(r.NIM, (nimCounts.get(r.NIM) || 0) + 1);
+      });
+    }
+    const isMentor = reviewer.role === "mentor";
+    Promise.allSettled([
+      ...(isMentor
+        ? Array.from(nimCounts.keys()).map((nim) =>
+            notifyNextReviewerForNim(db, { nim, type: approvedLaporanIds.length > 0 ? "laporan" : "logbook", targetRole: "dpl" })
+          )
+        : []),
+      ...Array.from(nimCounts.entries()).map(([nim, cnt]) =>
+        sendPushToStudent(db, {
+          nim,
+          title: isMentor ? `${cnt} Dokumen Disetujui Mentor` : `${cnt} Dokumen Disetujui`,
+          body: isMentor
+            ? `${cnt} logbook/laporan Anda disetujui Mentor dan diteruskan ke DPL.`
+            : `${cnt} logbook/laporan Anda telah resmi disetujui oleh DPL.`,
+          url: "/",
+          tag: `sidampak-student-bulk-${nim}`,
+        })
+      ),
+    ]).catch(() => {});
+  }
+
   return {
     successCount: approvedLogbookIds.length + approvedLaporanIds.length,
     nextStatus,
@@ -249,8 +312,40 @@ export function createReviewerHandler(db, secret) {
     if (request.method !== "POST") return response({ ok: false, message: "Gunakan POST." }, 405);
     try {
       const body = await request.json().catch(() => null);
-      if (!body || !["getReviewerQueue", "getMahasiswaDetailForReviewer", "reviewApprove", "reviewRevisi", "reviewBulkApprove"].includes(body.action)) {
+      const allowedActions = [
+        "getReviewerQueue", "getMahasiswaDetailForReviewer", "reviewApprove", "reviewRevisi", "reviewBulkApprove",
+        "subscribePush", "unsubscribePush", "testPush", "notifyReviewerPush",
+        "subscribeStudentPush", "unsubscribeStudentPush", "testStudentPush",
+      ];
+      if (!body || !allowedActions.includes(body.action)) {
         throw new ReviewerError("Aksi reviewer tidak dikenali.", "VALIDATION");
+      }
+      if (body.action === "subscribeStudentPush") {
+        const res = await saveStudentPushSubscription(db, body.nim, body.subscription, request.headers.get("user-agent") || "");
+        return response({ ok: true, data: res });
+      }
+      if (body.action === "unsubscribeStudentPush") {
+        const res = await removeStudentPushSubscription(db, body.nim, body.endpoint);
+        return response({ ok: true, data: res });
+      }
+      if (body.action === "testStudentPush") {
+        const res = await sendPushToStudent(db, {
+          nim: body.nim,
+          title: "Notifikasi Mahasiswa Aktif!",
+          body: "Anda akan menerima notifikasi di perangkat ini setiap kali Logbook atau Laporan direview.",
+          url: "/",
+          tag: `sidampak-student-test-${body.nim || ""}`,
+        });
+        return response({ ok: true, data: res });
+      }
+      if (body.action === "notifyReviewerPush") {
+        const targetRole = body.status === "Menunggu Persetujuan DPL" ? "dpl" : "mentor";
+        const pushRes = await notifyNextReviewerForNim(db, {
+          nim: body.nim,
+          type: body.type === "laporan" ? "laporan" : "logbook",
+          targetRole,
+        });
+        return response({ ok: true, data: pushRes });
       }
       if (!secret) throw new Error("REVIEWER_TOKEN_SECRET belum disetel.");
       key ??= crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
@@ -260,6 +355,18 @@ export function createReviewerHandler(db, secret) {
         case "getReviewerQueue": data = await queue(db, reviewer); break;
         case "getMahasiswaDetailForReviewer": data = await detail(db, reviewer, body.nim); break;
         case "reviewBulkApprove": data = await bulkApprove(db, reviewer, body); break;
+        case "subscribePush": data = await savePushSubscription(db, reviewer, body.subscription, request.headers.get("user-agent") || ""); break;
+        case "unsubscribePush": data = await removePushSubscription(db, reviewer, body.endpoint); break;
+        case "testPush":
+          data = await sendPushToReviewer(db, {
+            role: reviewer.role,
+            identifier: reviewer.identifier,
+            title: "Notifikasi Reviewer Aktif!",
+            body: `Halo ${reviewer.nama || "Reviewer"}, notifikasi akan muncul di perangkat ini setiap ada logbook/laporan menunggu review.`,
+            url: "/reviewer.html",
+            tag: "sidampak-test-push",
+          });
+          break;
         default: data = await review(db, reviewer, body);
       }
       return response({ ok: true, data });

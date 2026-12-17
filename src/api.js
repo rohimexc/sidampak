@@ -6,6 +6,7 @@
 import { supabase } from './supabaseClient';
 
 export const API_BASE_URL = 'https://script.google.com/macros/s/AKfycbwpLDhR3clI_ECVI2IYoV2PQe95p9PeVK7HYQk5Y7U_tV-ly7fSeh121K01byy0M1R3/exec';
+export const VAPID_PUBLIC_KEY = 'BBO_RmU7KHyUynhobcVw0mLcMa3Qb-NMRZSt_OBejAHdRA7jniKL9wUVoy7pMlVcfZFAZ2YKqI_Kmx3h1stNUV8';
 
 // ---------------------------------------------------------------------
 // Fetch dasar
@@ -355,6 +356,9 @@ export const api = {
       : payload?.foto;
     const freshLogbooks = await writeLogbookOrLaporan('saveLogbook', { ...payload, foto: compressedFoto });
     cacheSet(`logbooks_${payload.nim}`, freshLogbooks);
+    if (payload?.status && payload.status !== 'Draf') {
+      reviewerRequest('notifyReviewerPush', { nim: payload.nim, type: 'logbook', status: payload.status }).catch(() => {});
+    }
     return freshLogbooks;
   },
   deleteLogbook: async (payload) => {
@@ -378,6 +382,9 @@ export const api = {
     // fileLink final dari Drive) -- tidak perlu getLaporan lagi sesudahnya.
     const freshLaporan = await writeLogbookOrLaporan('saveLaporan', payload);
     cacheSet(`laporan_${payload.nim}`, freshLaporan);
+    if (payload?.status && payload.status !== 'Belum Disubmit' && payload.status !== 'Draf') {
+      reviewerRequest('notifyReviewerPush', { nim: payload.nim, type: 'laporan', status: payload.status }).catch(() => {});
+    }
     return freshLaporan;
   },
   deleteLaporan: async (payload) => {
@@ -590,6 +597,18 @@ export const api = {
     cacheClearPrefix(`reviewerDetail_${token}`);
     return result;
   },
+  reviewerSubscribePush: (token, subscription) =>
+    reviewerRequest('subscribePush', { token, subscription }),
+  reviewerUnsubscribePush: (token, endpoint) =>
+    reviewerRequest('unsubscribePush', { token, endpoint }),
+  reviewerTestPush: (token) =>
+    reviewerRequest('testPush', { token }),
+  studentSubscribePush: (nim, subscription) =>
+    reviewerRequest('subscribeStudentPush', { nim, subscription }),
+  studentUnsubscribePush: (nim, endpoint) =>
+    reviewerRequest('unsubscribeStudentPush', { nim, endpoint }),
+  studentTestPush: (nim) =>
+    reviewerRequest('testStudentPush', { nim }),
 
   // Reminder WhatsApp ke Mentor & DPL (lihat handleSendReminder_ di
   // Api.gs) -- server yang benar-benar mengirim lewat gateway WA &

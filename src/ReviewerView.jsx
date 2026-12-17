@@ -5,15 +5,27 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 gsap.registerPlugin(ScrollTrigger);
 import {
   Lock, ChevronLeft, ChevronRight, CheckCircle, AlertCircle, FileText, BookOpen,
-  Download, Send, Loader2, Search, MapPin, FileWarning, X, HelpCircle, Sun, Moon, RefreshCw, ArrowUpDown
+  Download, Send, Loader2, Search, MapPin, FileWarning, X, HelpCircle, Sun, Moon, RefreshCw, ArrowUpDown,
+  Smartphone, Copy, Bell, BellOff
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 import * as XLSX from 'xlsx';
 
-import { api, theme } from './api';
+import { api, theme, VAPID_PUBLIC_KEY } from './api';
 import { mergePanduanContent, downloadPanduanPdf } from './panduanDefault';
 import { useDelayedLoading, TopPreloaderBar, ReviewerQueueSkeleton, DetailModalSkeleton } from './LoadingSkeletons';
 import { PhotoLightbox } from './PhotoLightbox';
+
+const urlBase64ToUint8Array = (base64String) => {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+};
 
 // =====================================================================
 // UTIL LOKAL
@@ -327,6 +339,18 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [isExporting, setIsExporting] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [panduanContent, setPanduanContent] = useState(null);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true)
+  );
+  const [showShortcutModal, setShowShortcutModal] = useState(false);
+  const [hideShortcutBanner, setHideShortcutBanner] = useState(() => {
+    try { return localStorage.getItem('sidampak_hide_rev_shortcut_card') === '1'; } catch { return false; }
+  });
+  const [pushStatus, setPushStatus] = useState('checking'); // checking | unsupported | ios-needs-pwa | in-app-browser | default | denied | unsubscribed | subscribed
+  const [isTogglingPush, setIsTogglingPush] = useState(false);
+  const [isTestingPush, setIsTestingPush] = useState(false);
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const [themeMode, setThemeMode] = useState(() => theme.getInitial());
   const reviewerRootRef = useRef(null);
@@ -344,6 +368,174 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
       .then((row) => { if (row) setPanduanContent(row); })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandaloneApp(true);
+      setShowShortcutModal(false);
+      showToast('Pintasan aplikasi berhasil dipasang!', 'success');
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, [showToast]);
+
+  const handleTriggerInstall = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          return;
+        }
+      } catch {
+        // fallback ke panduan manual
+      }
+    }
+    setShowShortcutModal(true);
+  };
+
+  const handleCopyReviewerLink = async () => {
+    const shareUrl = `${window.location.origin}${window.location.pathname}?token=${encodeURIComponent(reviewerToken || '')}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Tautan berhasil disalin! Simpan untuk dipakai selama 1 semester.', 'success');
+    } catch {
+      window.prompt('Salin tautan berikut untuk disimpan:', shareUrl);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && typeof navigator.clearAppBadge === 'function') {
+      navigator.clearAppBadge().catch(() => {});
+    }
+    const checkPushState = async () => {
+      if (typeof window === 'undefined') return;
+      const ua = navigator.userAgent || '';
+      const isInApp = /WhatsApp|FBAN|FBAV|Instagram|Line/i.test(ua);
+      const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isInApp) {
+        setPushStatus('in-app-browser');
+        return;
+      }
+      if (isIos && !isStandaloneApp) {
+        setPushStatus('ios-needs-pwa');
+        return;
+      }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        setPushStatus('unsupported');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        setPushStatus('denied');
+        return;
+      }
+      try {
+        const reg = await navigator.serviceWorker.register('/sw-reviewer.js');
+        await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub && Notification.permission === 'granted') {
+          setPushStatus('subscribed');
+          if (reviewerToken) {
+            api.reviewerSubscribePush(reviewerToken, sub.toJSON()).catch(() => {});
+          }
+        } else {
+          setPushStatus(Notification.permission === 'granted' ? 'unsubscribed' : 'default');
+        }
+      } catch {
+        setPushStatus('unsupported');
+      }
+    };
+    checkPushState();
+  }, [isStandaloneApp, reviewerToken]);
+
+  const handleEnablePush = async () => {
+    if (pushStatus === 'ios-needs-pwa') {
+      setShowShortcutModal(true);
+      showToast('Di iPhone/iPad, tambahkan ke Layar Utama dulu lalu buka dari ikon tersebut.', 'warning');
+      return;
+    }
+    if (pushStatus === 'in-app-browser') {
+      showToast('Buka tautan ini di Chrome atau Safari terlebih dahulu untuk mengaktifkan notifikasi.', 'warning');
+      return;
+    }
+    if (pushStatus === 'denied') {
+      showToast('Izin notifikasi diblokir browser. Aktifkan lewat Pengaturan Situs di browser Anda.', 'error');
+      return;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      showToast('Perangkat/browser ini belum mendukung notifikasi push.', 'error');
+      return;
+    }
+    setIsTogglingPush(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setPushStatus(perm === 'denied' ? 'denied' : 'default');
+        showToast('Izin notifikasi tidak diberikan.', 'warning');
+        return;
+      }
+      const reg = await navigator.serviceWorker.register('/sw-reviewer.js');
+      await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+      }
+      await api.reviewerSubscribePush(reviewerToken, sub.toJSON());
+      setPushStatus('subscribed');
+      showToast('Notifikasi aktif! Anda akan diberi tahu setiap ada logbook/laporan baru.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengaktifkan notifikasi.', 'error');
+    } finally {
+      setIsTogglingPush(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    setIsTogglingPush(true);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/sw-reviewer.js') || await navigator.serviceWorker.ready;
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        await api.reviewerUnsubscribePush(reviewerToken, sub.endpoint).catch(() => {});
+        await sub.unsubscribe().catch(() => {});
+      }
+      setPushStatus('unsubscribed');
+      showToast('Notifikasi di perangkat ini dimatikan.', 'success');
+    } catch {
+      showToast('Gagal mematikan notifikasi.', 'error');
+    } finally {
+      setIsTogglingPush(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setIsTestingPush(true);
+    try {
+      const res = await api.reviewerTestPush(reviewerToken);
+      if (res?.sent > 0) {
+        showToast('Notifikasi percobaan dikirim! Cek layar/panel notifikasi Anda.', 'success');
+      } else {
+        showToast('Langganan perangkat belum terdaftar. Coba aktifkan ulang notifikasi.', 'warning');
+      }
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim notifikasi percobaan.', 'error');
+    } finally {
+      setIsTestingPush(false);
+    }
+  };
 
   const toggleTheme = () => setThemeMode(prev => (prev === 'dark' ? 'light' : 'dark'));
 
@@ -1147,6 +1339,17 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {!isStandaloneApp && (
+                <button
+                  type="button"
+                  onClick={handleTriggerInstall}
+                  title="Instal / Buat Pintasan di HP atau Laptop"
+                  className="h-9 sm:h-10 px-2.5 sm:px-3.5 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-100 rounded-full flex items-center justify-center gap-1.5 transition-colors active:scale-95 text-[11px] sm:text-xs font-bold"
+                >
+                  <Smartphone className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">{deferredInstallPrompt ? 'Instal Aplikasi' : 'Buat Pintasan'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1239,6 +1442,106 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 )}
               </button>
             </div>
+
+            {!hideShortcutBanner && (
+              <div className="bg-indigo-50/90 dark:bg-slate-800/90 border border-indigo-100 dark:border-slate-700 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Smartphone className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100 leading-tight">
+                      Tautan Berlaku 1 Semester
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Tutup info pintasan"
+                    onClick={() => {
+                      setHideShortcutBanner(true);
+                      try { localStorage.setItem('sidampak_hide_rev_shortcut_card', '1'); } catch {}
+                    }}
+                    className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Tautan ini dipakai terus selama <b>1 semester</b> untuk meninjau semua mahasiswa bimbingan Anda tanpa perlu minta link baru lagi.
+                </p>
+                <div className="flex gap-2">
+                  {!isStandaloneApp && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerInstall}
+                      className="flex-1 py-2 px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                      {deferredInstallPrompt ? 'Instal Aplikasi' : 'Buat Pintasan'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleCopyReviewerLink}
+                    className="flex-1 py-2 px-2.5 bg-white dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-100 border border-slate-200 dark:border-slate-600 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                    Salin Tautan
+                  </button>
+                </div>
+
+                {/* Panel Status & Aktivasi Web Push Notification */}
+                <div className="pt-2 border-t border-indigo-100 dark:border-slate-700 space-y-2">
+                  {pushStatus === 'subscribed' ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5 shrink-0" /> Notifikasi Aktif
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={handleTestPush}
+                          disabled={isTestingPush}
+                          className="px-2.5 py-1 bg-emerald-100 dark:bg-emerald-900/40 hover:bg-emerald-200 text-emerald-800 dark:text-emerald-200 rounded-lg text-[10px] font-bold transition-colors disabled:opacity-60"
+                        >
+                          {isTestingPush ? 'Mengirim...' : 'Tes'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDisablePush}
+                          disabled={isTogglingPush}
+                          title="Matikan notifikasi di perangkat ini"
+                          className="p-1 text-slate-400 hover:text-rose-500 rounded-lg transition-colors"
+                        >
+                          <BellOff className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : pushStatus === 'ios-needs-pwa' ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowShortcutModal(true)}
+                      className="w-full py-2 px-3 bg-amber-100/80 dark:bg-amber-900/30 text-amber-900 dark:text-amber-200 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 text-left"
+                    >
+                      <Bell className="w-3.5 h-3.5 shrink-0" />
+                      <span>iPhone: Buat Pintasan dulu untuk Notifikasi</span>
+                    </button>
+                  ) : pushStatus !== 'unsupported' && pushStatus !== 'checking' && (
+                    <button
+                      type="button"
+                      onClick={handleEnablePush}
+                      disabled={isTogglingPush}
+                      className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                    >
+                      {isTogglingPush ? <ButtonSpinner className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5 shrink-0" />}
+                      {pushStatus === 'denied'
+                        ? 'Notifikasi Diblokir (Cek Pengaturan)'
+                        : pushStatus === 'in-app-browser'
+                          ? 'Buka di Chrome/Safari untuk Notifikasi'
+                          : 'Aktifkan Notifikasi HP / Laptop'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </aside>
 
           {/* KOLOM KANAN: Daftar Antrean / Mahasiswa dengan Normal Scroll */}
@@ -1678,6 +1981,76 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
       )}
 
       {showHelpModal && <StatusHelpModal onClose={() => setShowHelpModal(false)} panduanContent={panduanContent} />}
+      {showShortcutModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-end sm:items-center justify-center sm:p-6">
+          <div className="bg-white dark:bg-slate-800 rounded-t-[2rem] sm:rounded-[2rem] p-6 w-full sm:max-w-md shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-5 h-5 text-indigo-600 dark:text-indigo-300" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100">Simpan & Instal Pintasan</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Agar mudah dibuka kapan saja selama 1 semester</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShortcutModal(false)}
+                className="p-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-xl text-slate-500 dark:text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 rounded-2xl p-3.5 text-xs text-emerald-900 dark:text-emerald-200 leading-relaxed">
+              <b>Penting:</b> Tautan ini berlaku selama <b>1 semester penuh</b> dan otomatis menampilkan semua mahasiswa bimbingan Anda. Anda tidak perlu menunggu kiriman tautan baru lagi.
+            </div>
+
+            {deferredInstallPrompt && (
+              <button
+                type="button"
+                onClick={handleTriggerInstall}
+                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20"
+              >
+                <Smartphone className="w-4 h-4" /> Instal Aplikasi Sekarang
+              </button>
+            )}
+
+            <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+              <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700">
+                <p className="font-bold text-slate-800 dark:text-slate-100 mb-1">1. Jika Pakai HP Android (Chrome)</p>
+                <p>Ketuk ikon <b>titik tiga (⋮)</b> di kanan atas browser, lalu pilih <b>Tambahkan ke layar utama</b> atau <b>Instal aplikasi</b>.</p>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700">
+                <p className="font-bold text-slate-800 dark:text-slate-100 mb-1">2. Jika Pakai iPhone / iPad (Safari)</p>
+                <p>Ketuk ikon <b>Bagikan (kotak dengan panah ke atas)</b> di bawah layar, lalu pilih <b>Tambah ke Layar Utama (Add to Home Screen)</b>.</p>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700">
+                <p className="font-bold text-slate-800 dark:text-slate-100 mb-1">3. Jika Pakai Laptop / Komputer</p>
+                <p>Tekan tombol <b>Ctrl + D</b> (atau <b>Cmd + D</b> di Mac) untuk menyimpan ke Bookmark, atau klik ikon <b>Instal</b> di ujung kanan kolom alamat browser.</p>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleCopyReviewerLink}
+                className="flex-1 py-3 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-100 font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5"
+              >
+                <Copy className="w-4 h-4" /> Salin Tautan
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowShortcutModal(false)}
+                className="flex-1 py-3 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white font-bold rounded-xl text-xs sm:text-sm"
+              >
+                Mengerti
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {renderApproveConfirmModal()}
     </div>
   );

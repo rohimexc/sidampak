@@ -64,13 +64,13 @@ const useStudentGsap = (rootRef, deps = []) => {
 import { 
   User, Lock, BookOpen, Clock, FileText, Camera, MapPin, 
   CheckCircle, AlertCircle, Plus, ChevronLeft, LogOut, 
-  Search, Calendar, Send, Info, Bell, X, ChevronRight,
+  Search, Calendar, Send, Info, Bell, BellOff, X, ChevronRight,
   TrendingUp, Activity, Pencil, Trash2, Download, Printer, ArrowUpDown, Filter, Loader2,
-  Sun, Moon, Home, PhoneCallIcon, Eye, EyeOff, RefreshCw, HelpCircle
+  Sun, Moon, Home, PhoneCallIcon, Eye, EyeOff, RefreshCw, HelpCircle, Smartphone
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa';
 
-import { api, session, localDrafts, theme, pingServer, DAILY_WRITE_WARNING } from './api';
+import { api, session, localDrafts, theme, pingServer, DAILY_WRITE_WARNING, VAPID_PUBLIC_KEY } from './api';
 import { mergePanduanContent, downloadPanduanPdf } from './panduanDefault';
 import { useDelayedLoading, TopPreloaderBar, DashboardSkeleton, LogbookCardsSkeleton } from './LoadingSkeletons';
 import { PhotoLightbox } from './PhotoLightbox';
@@ -327,6 +327,17 @@ const isValidEmailFormat = (email) => {
 };
 
 // --- COMPONENTS ---
+
+const urlBase64ToUint8Array = (base64String) => {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+};
 
 // 1. Reusable UI Components
 // Semua alert/toast (sukses maupun error) SEKARANG konsisten tampil DI
@@ -2363,7 +2374,173 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
   const [lightbox, setLightbox] = useState({ images: [], index: -1 });
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showAppModal, setShowAppModal] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true)
+  );
+  const [pushStatus, setPushStatus] = useState('checking');
+  const [isTogglingPush, setIsTogglingPush] = useState(false);
+  const [isTestingPush, setIsTestingPush] = useState(false);
   const dashboardRootRef = useRef(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandaloneApp(true);
+      showToast('Aplikasi SIDAMPAK berhasil dipasang!', 'success');
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && typeof navigator.clearAppBadge === 'function') {
+      navigator.clearAppBadge().catch(() => {});
+    }
+    const checkPush = async () => {
+      if (typeof window === 'undefined') return;
+      const ua = navigator.userAgent || '';
+      const isInApp = /WhatsApp|FBAN|FBAV|Instagram|Line/i.test(ua);
+      const isIos = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isInApp) {
+        setPushStatus('in-app-browser');
+        return;
+      }
+      if (isIos && !isStandaloneApp) {
+        setPushStatus('ios-needs-pwa');
+        return;
+      }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        setPushStatus('unsupported');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        setPushStatus('denied');
+        return;
+      }
+      try {
+        const reg = await navigator.serviceWorker.register('/sw-student.js');
+        await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub && Notification.permission === 'granted') {
+          setPushStatus('subscribed');
+          if (profile?.nim) {
+            api.studentSubscribePush(profile.nim, sub.toJSON()).catch(() => {});
+          }
+        } else {
+          setPushStatus(Notification.permission === 'granted' ? 'unsubscribed' : 'default');
+        }
+      } catch {
+        setPushStatus('unsupported');
+      }
+    };
+    checkPush();
+  }, [isStandaloneApp, profile?.nim]);
+
+  const handleStudentInstall = async () => {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice?.outcome === 'accepted') {
+          setDeferredInstallPrompt(null);
+          return;
+        }
+      } catch {
+        // fallback ke panduan manual
+      }
+    }
+    setShowAppModal(true);
+  };
+
+  const handleEnableStudentPush = async () => {
+    if (pushStatus === 'ios-needs-pwa') {
+      setShowAppModal(true);
+      showToast('Di iPhone/iPad, tambahkan ke Layar Utama dulu lalu buka dari ikon tersebut.', 'warning');
+      return;
+    }
+    if (pushStatus === 'in-app-browser') {
+      showToast('Buka SIDAMPAK di Chrome atau Safari terlebih dahulu untuk mengaktifkan notifikasi.', 'warning');
+      return;
+    }
+    if (pushStatus === 'denied') {
+      showToast('Izin notifikasi diblokir browser. Aktifkan lewat Pengaturan Situs di browser Anda.', 'error');
+      return;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      showToast('Perangkat/browser ini belum mendukung notifikasi push.', 'error');
+      return;
+    }
+    setIsTogglingPush(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setPushStatus(perm === 'denied' ? 'denied' : 'default');
+        showToast('Izin notifikasi tidak diberikan.', 'warning');
+        return;
+      }
+      const reg = await navigator.serviceWorker.register('/sw-student.js');
+      await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+      }
+      await api.studentSubscribePush(profile.nim, sub.toJSON());
+      setPushStatus('subscribed');
+      showToast('Notifikasi aktif! Anda akan diberi tahu saat Logbook/Laporan direview.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengaktifkan notifikasi.', 'error');
+    } finally {
+      setIsTogglingPush(false);
+    }
+  };
+
+  const handleDisableStudentPush = async () => {
+    setIsTogglingPush(true);
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/sw-student.js') || await navigator.serviceWorker.ready;
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        await api.studentUnsubscribePush(profile.nim, sub.endpoint).catch(() => {});
+        await sub.unsubscribe().catch(() => {});
+      }
+      setPushStatus('unsubscribed');
+      showToast('Notifikasi di perangkat ini dimatikan.', 'success');
+    } catch {
+      showToast('Gagal mematikan notifikasi.', 'error');
+    } finally {
+      setIsTogglingPush(false);
+    }
+  };
+
+  const handleTestStudentPush = async () => {
+    setIsTestingPush(true);
+    try {
+      const res = await api.studentTestPush(profile.nim);
+      if (res?.sent > 0) {
+        showToast('Notifikasi percobaan dikirim! Cek panel notifikasi perangkat Anda.', 'success');
+      } else {
+        showToast('Perangkat belum terdaftar. Coba aktifkan ulang notifikasi.', 'warning');
+      }
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim notifikasi percobaan.', 'error');
+    } finally {
+      setIsTestingPush(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -2662,6 +2839,19 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
                 className="w-9 h-9 sm:w-11 sm:h-11 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all cursor-pointer"
               >
                 <HelpCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+
+              {/* Tombol Instal Pintasan & Notifikasi */}
+              <button
+                type="button"
+                onClick={() => setShowAppModal(true)}
+                title="Instal Aplikasi & Notifikasi"
+                className="relative w-9 h-9 sm:w-11 sm:h-11 bg-white/10 dark:bg-slate-700/50 text-white dark:text-slate-200 hover:bg-white/20 dark:hover:bg-slate-700 backdrop-blur-md border border-white/20 dark:border-slate-600 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all cursor-pointer"
+              >
+                <Smartphone className="w-4 h-4 sm:w-5 sm:h-5" />
+                {pushStatus === 'subscribed' && (
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-slate-900"></span>
+                )}
               </button>
 
               {/* Tombol Profil */}
@@ -3410,6 +3600,124 @@ const DashboardView = ({ profile, logbooks, isLogbooksLoading, isLaporanLoading,
         onChangeIndex={(idx) => setLightbox(prev => ({ ...prev, index: idx }))}
       />
       {showHelpModal && <StatusHelpModal onClose={() => setShowHelpModal(false)} panduanContent={panduanContent} />}
+      {showAppModal && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-end sm:items-center justify-center sm:p-6">
+          <div className="bg-white dark:bg-slate-800 rounded-t-[2rem] sm:rounded-[2rem] p-6 w-full sm:max-w-md shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-900/50 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-5 h-5 text-indigo-600 dark:text-indigo-300" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100">Instal Pintasan & Notifikasi</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Buka lebih cepat & terima info review otomatis</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAppModal(false)}
+                className="p-1.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-xl text-slate-500 dark:text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Bagian Notifikasi */}
+            <div className="bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-700 rounded-2xl p-4 space-y-2.5">
+              <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <Bell className="w-4 h-4 text-indigo-500" /> Notifikasi Status Review
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Aktifkan notifikasi agar langsung muncul di HP/laptop saat Mentor atau DPL menyetujui maupun meminta revisi Logbook & Laporan Akhir Anda.
+              </p>
+              {pushStatus === 'subscribed' ? (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle className="w-4 h-4 shrink-0" /> Notifikasi Aktif
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleTestStudentPush}
+                      disabled={isTestingPush}
+                      className="px-3 py-1.5 bg-emerald-100 dark:bg-emerald-900/40 hover:bg-emerald-200 text-emerald-800 dark:text-emerald-200 rounded-xl text-xs font-bold transition-colors disabled:opacity-60"
+                    >
+                      {isTestingPush ? 'Mengirim...' : 'Tes Notifikasi'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDisableStudentPush}
+                      disabled={isTogglingPush}
+                      title="Matikan notifikasi di perangkat ini"
+                      className="p-1.5 text-slate-400 hover:text-rose-500 rounded-xl transition-colors"
+                    >
+                      <BellOff className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : pushStatus === 'ios-needs-pwa' ? (
+                <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 rounded-xl p-3 text-xs text-amber-800 dark:text-amber-200">
+                  Khusus iPhone/iPad: tambahkan SIDAMPAK ke <b>Layar Utama</b> terlebih dahulu (lihat langkah di bawah), lalu buka dari ikon tersebut untuk mengaktifkan notifikasi.
+                </div>
+              ) : pushStatus !== 'unsupported' && pushStatus !== 'checking' ? (
+                <button
+                  type="button"
+                  onClick={handleEnableStudentPush}
+                  disabled={isTogglingPush}
+                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+                >
+                  {isTogglingPush ? <ButtonSpinner className="w-4 h-4" /> : <Bell className="w-4 h-4 shrink-0" />}
+                  {pushStatus === 'denied'
+                    ? 'Notifikasi Diblokir (Cek Pengaturan Browser)'
+                    : pushStatus === 'in-app-browser'
+                      ? 'Buka di Chrome/Safari untuk Notifikasi'
+                      : 'Aktifkan Notifikasi HP / Laptop'}
+                </button>
+              ) : (
+                <p className="text-[11px] text-slate-400">Browser ini belum mendukung notifikasi push.</p>
+              )}
+            </div>
+
+            {/* Bagian Instal Aplikasi / Buat Pintasan */}
+            {!isStandaloneApp && (
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Buat Pintasan / Instal Aplikasi</p>
+                {deferredInstallPrompt && (
+                  <button
+                    type="button"
+                    onClick={handleStudentInstall}
+                    className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20"
+                  >
+                    <Smartphone className="w-4 h-4" /> Instal Aplikasi Sekarang
+                  </button>
+                )}
+                <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                  <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700">
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mb-0.5">HP Android (Chrome)</p>
+                    <p>Ketuk <b>titik tiga (⋮)</b> di kanan atas, lalu pilih <b>Tambahkan ke layar utama</b> atau <b>Instal aplikasi</b>.</p>
+                  </div>
+                  <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700">
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mb-0.5">iPhone / iPad (Safari)</p>
+                    <p>Ketuk ikon <b>Bagikan (kotak panah ke atas)</b>, lalu pilih <b>Tambah ke Layar Utama</b>.</p>
+                  </div>
+                  <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700">
+                    <p className="font-bold text-slate-800 dark:text-slate-100 mb-0.5">Laptop / Komputer</p>
+                    <p>Klik ikon <b>Instal</b> di ujung kanan kolom alamat browser, atau tekan <b>Ctrl + D</b> untuk simpan Bookmark.</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowAppModal(false)}
+              className="w-full py-3 bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white font-bold rounded-xl text-xs sm:text-sm"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

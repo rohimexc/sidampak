@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import ReactDOM from 'react-dom/client';
 import ReviewerView from './ReviewerView.jsx';
 
@@ -7,6 +7,8 @@ import ReviewerView from './ReviewerView.jsx';
 // admin-main.jsx/super-admin-main.jsx.
 import './index.css';
 
+const REVIEWER_TOKEN_STORAGE_KEY = 'sidampak_reviewer_last_token';
+
 // Toast super-ringan khusus halaman ini -- ReviewerView butuh prop
 // showToast, tapi tidak perlu import komponen Toast penuh dari App.jsx
 // (yang akan menarik banyak dependency Mahasiswa yang tidak relevan di
@@ -14,7 +16,25 @@ import './index.css';
 function ReviewerEntry() {
   const [toast, setToast] = useState({ message: '', type: 'success' });
   const params = new URLSearchParams(window.location.search);
-  const reviewerToken = params.get('token');
+  const urlToken = params.get('token');
+  let savedToken = '';
+  try {
+    if (urlToken) {
+      localStorage.setItem(REVIEWER_TOKEN_STORAGE_KEY, urlToken);
+      savedToken = urlToken;
+    } else {
+      savedToken = localStorage.getItem(REVIEWER_TOKEN_STORAGE_KEY) || '';
+    }
+  } catch {
+    savedToken = urlToken || '';
+  }
+  const reviewerToken = urlToken || savedToken;
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw-reviewer.js').catch(() => {});
+    }
+  }, []);
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
