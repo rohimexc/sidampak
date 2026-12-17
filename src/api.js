@@ -393,13 +393,15 @@ export const api = {
     return result;
   },
 
-  // --- TIMELINE KEGIATAN (Mahasiswa: baca langsung ke Supabase, cache 15 menit) ---
-  getTimeline: (opts = {}) =>
-    swr('timelineKegiatan', async () => {
+  // --- TIMELINE KEGIATAN (Mahasiswa / Mentor / DPL: baca langsung ke Supabase, cache 15 menit) ---
+  getTimeline: (opts = {}) => {
+    const role = ['mahasiswa', 'mentor', 'dpl'].includes(opts.role) ? opts.role : 'mahasiswa';
+    const filterCol = role === 'mentor' ? 'TampilDiMentor' : role === 'dpl' ? 'TampilDiDPL' : 'Aktif';
+    return swr(`timelineKegiatan_${role}`, async () => {
       const { data, error } = await supabase
         .from('TimelineKegiatan')
-        .select('ID,Judul,Deskripsi,TanggalMulai,TanggalSelesai,Kategori,Aktif')
-        .eq('Aktif', true)
+        .select('ID,Judul,Deskripsi,TanggalMulai,TanggalSelesai,Kategori,Aktif,TampilDiMentor,TampilDiDPL')
+        .eq(filterCol, true)
         .order('TanggalMulai', { ascending: true, nullsFirst: false })
         .order('TanggalSelesai', { ascending: true, nullsFirst: false });
       if (error) return [];
@@ -415,7 +417,8 @@ export const api = {
       onCacheHit: opts.onCacheHit,
       maxAgeMs: 15 * 60 * 1000,
       skipIfFresh: true,
-    }),
+    });
+  },
 
   // --- PUSAT BANTUAN & PANDUAN (Mahasiswa & Reviewer: baca langsung ke Supabase, cache 15 menit) ---
   getPanduan: (opts = {}) =>
@@ -802,13 +805,13 @@ export const api = {
   superAdminSaveTimeline: async (token, payload) => {
     const result = await adminRequest('superAdminSaveTimeline', { token, ...payload });
     cacheClearPrefix('superAdminTimeline_');
-    cacheClear('timelineKegiatan');
+    cacheClearPrefix('timelineKegiatan');
     return result;
   },
   superAdminDeleteTimeline: async (token, id) => {
     const result = await adminRequest('superAdminDeleteTimeline', { token, id });
     cacheClearPrefix('superAdminTimeline_');
-    cacheClear('timelineKegiatan');
+    cacheClearPrefix('timelineKegiatan');
     return result;
   },
   superAdminGetPanduan: (token) =>

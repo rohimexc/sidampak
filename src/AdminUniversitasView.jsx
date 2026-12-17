@@ -1290,7 +1290,7 @@ const MasterDataTab = ({ token, showToast }) => {
   const [newProdiNama, setNewProdiNama] = useState('');
   const [newProdiFakultas, setNewProdiFakultas] = useState('');
   const [newTahunAjaran, setNewTahunAjaran] = useState('');
-  const [tlForm, setTlForm] = useState({ id: '', judul: '', deskripsi: '', tanggalMulai: '', tanggalSelesai: '', kategori: 'agenda', aktif: true });
+  const [tlForm, setTlForm] = useState({ id: '', judul: '', deskripsi: '', tanggalMulai: '', tanggalSelesai: '', kategori: 'agenda', aktif: true, tampilDiMentor: false, tampilDiDPL: false });
   const [isSavingTimeline, setIsSavingTimeline] = useState(false);
   const [panduanForm, setPanduanForm] = useState(() => mergePanduanContent(null));
   const [isSavingPanduan, setIsSavingPanduan] = useState(false);
@@ -1394,7 +1394,7 @@ const MasterDataTab = ({ token, showToast }) => {
     } catch (err) { showToast(err.message || 'Gagal menghapus.', 'error'); } finally { setBusyId(null); }
   };
 
-  const resetTlForm = () => setTlForm({ id: '', judul: '', deskripsi: '', tanggalMulai: '', tanggalSelesai: '', kategori: 'agenda', aktif: true });
+  const resetTlForm = () => setTlForm({ id: '', judul: '', deskripsi: '', tanggalMulai: '', tanggalSelesai: '', kategori: 'agenda', aktif: true, tampilDiMentor: false, tampilDiDPL: false });
 
   const handleSaveTimeline = async () => {
     if (!tlForm.judul.trim()) {
@@ -1415,6 +1415,8 @@ const MasterDataTab = ({ token, showToast }) => {
         tanggalSelesai: tlForm.tanggalSelesai || null,
         kategori: tlForm.kategori,
         aktif: tlForm.aktif,
+        tampilDiMentor: tlForm.tampilDiMentor,
+        tampilDiDPL: tlForm.tampilDiDPL,
       });
       showToast(tlForm.id ? 'Timeline diperbarui.' : 'Timeline ditambahkan.');
       resetTlForm();
@@ -1670,16 +1672,37 @@ const MasterDataTab = ({ token, showToast }) => {
                 </select>
               </div>
 
-              <div className="flex items-end">
-                <label className="flex items-center gap-2.5 cursor-pointer bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-3.5 py-2.5 w-full">
-                  <input
-                    type="checkbox"
-                    checked={tlForm.aktif}
-                    onChange={e => setTlForm(f => ({ ...f, aktif: e.target.checked }))}
-                    className="w-4 h-4 accent-indigo-600 rounded"
-                  />
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Tampilkan di Mahasiswa</span>
-                </label>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Tampilkan Di Portal</label>
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="flex items-center gap-2 cursor-pointer bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2.5">
+                    <input
+                      type="checkbox"
+                      checked={tlForm.aktif}
+                      onChange={e => setTlForm(f => ({ ...f, aktif: e.target.checked }))}
+                      className="w-4 h-4 accent-indigo-600 rounded shrink-0"
+                    />
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">Mahasiswa</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2.5">
+                    <input
+                      type="checkbox"
+                      checked={tlForm.tampilDiMentor}
+                      onChange={e => setTlForm(f => ({ ...f, tampilDiMentor: e.target.checked }))}
+                      className="w-4 h-4 accent-indigo-600 rounded shrink-0"
+                    />
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">Mentor</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2.5">
+                    <input
+                      type="checkbox"
+                      checked={tlForm.tampilDiDPL}
+                      onChange={e => setTlForm(f => ({ ...f, tampilDiDPL: e.target.checked }))}
+                      className="w-4 h-4 accent-indigo-600 rounded shrink-0"
+                    />
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">DPL</span>
+                  </label>
+                </div>
               </div>
 
               <div className="sm:col-span-2">
@@ -1738,7 +1761,10 @@ const MasterDataTab = ({ token, showToast }) => {
                             {isActive && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">Berlangsung</span>}
                             {isPast && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">Selesai</span>}
                             {item.kategori === 'penting' && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">Penting</span>}
-                            {!item.aktif && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">Disembunyikan</span>}
+                            {item.aktif && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300">Mahasiswa</span>}
+                            {item.tampilDiMentor && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300">Mentor</span>}
+                            {item.tampilDiDPL && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">DPL</span>}
+                            {!item.aktif && !item.tampilDiMentor && !item.tampilDiDPL && <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">Disembunyikan</span>}
                           </div>
                           <p className="text-sm font-bold text-slate-800 dark:text-slate-100">{item.judul}</p>
                           {item.deskripsi && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.deskripsi}</p>}

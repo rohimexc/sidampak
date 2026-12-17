@@ -4,7 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 gsap.registerPlugin(ScrollTrigger);
 import {
-  Lock, ChevronLeft, ChevronRight, CheckCircle, AlertCircle, FileText, BookOpen,
+  Lock, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Calendar, CheckCircle, AlertCircle, FileText, BookOpen,
   Download, Send, Loader2, Search, MapPin, FileWarning, X, HelpCircle, Sun, Moon, RefreshCw, ArrowUpDown,
   Smartphone, Copy, Bell, BellOff
 } from 'lucide-react';
@@ -339,6 +339,9 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [isExporting, setIsExporting] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [panduanContent, setPanduanContent] = useState(null);
+  const [timelineList, setTimelineList] = useState([]);
+  const [isTimelineExpanded, setIsTimelineExpanded] = useState(true);
+  const [showAllTimeline, setShowAllTimeline] = useState(false);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [isStandaloneApp, setIsStandaloneApp] = useState(() =>
     typeof window !== 'undefined' &&
@@ -368,6 +371,37 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
       .then((row) => { if (row) setPanduanContent(row); })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const role = reviewerInfo?.role;
+    if (role !== 'mentor' && role !== 'dpl') return;
+    api.getTimeline({ role, onCacheHit: setTimelineList })
+      .then((rows) => setTimelineList(Array.isArray(rows) ? rows : []))
+      .catch(() => {});
+  }, [reviewerInfo?.role]);
+
+  const timelineItems = useMemo(() => {
+    const todayStr = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+    const todayMs = new Date(`${todayStr}T00:00:00Z`).getTime();
+    return [...(timelineList || [])]
+      .sort((a, b) => {
+        const ka = a.tanggalMulai || a.tanggalSelesai || '9999-12-31';
+        const kb = b.tanggalMulai || b.tanggalSelesai || '9999-12-31';
+        return ka.localeCompare(kb);
+      })
+      .map((item) => {
+        const startStr = item.tanggalMulai || '';
+        const endStr = item.tanggalSelesai || startStr;
+        const isPast = Boolean(endStr && todayStr > endStr);
+        const isActive = Boolean(startStr && todayStr >= startStr && (!endStr || todayStr <= endStr));
+        const daysLeft = isActive && endStr
+          ? Math.max(0, Math.round((new Date(`${endStr}T00:00:00Z`).getTime() - todayMs) / 86400000))
+          : null;
+        return { ...item, isPast, isActive, daysLeft };
+      });
+  }, [timelineList]);
+
+  const visibleTimeline = showAllTimeline ? timelineItems : timelineItems.slice(0, 3);
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
@@ -1540,6 +1574,67 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                     </button>
                   )}
                 </div>
+              </div>
+            )}
+
+            {timelineItems.length > 0 && (
+              <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-2xl p-3.5 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setIsTimelineExpanded(v => !v)}
+                  className="w-full flex items-center justify-between gap-2 text-left"
+                >
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4 text-indigo-500 shrink-0" />
+                    Timeline Kegiatan ({timelineItems.length})
+                  </span>
+                  {isTimelineExpanded
+                    ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                    : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
+                </button>
+
+                {isTimelineExpanded && (
+                  <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+                    <div className="relative pl-5 space-y-2.5 before:content-[''] before:absolute before:left-[6px] before:top-1.5 before:bottom-1.5 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
+                      {visibleTimeline.map((item) => {
+                        const dateLabel = item.tanggalMulai && item.tanggalSelesai && item.tanggalSelesai !== item.tanggalMulai
+                          ? `${formatDateIndoShort(item.tanggalMulai)} – ${formatDateIndoShort(item.tanggalSelesai)}`
+                          : (item.tanggalMulai ? formatDateIndoShort(item.tanggalMulai) : 'Pengumuman Umum');
+                        return (
+                          <div key={item.id} className={`relative rounded-xl p-2.5 border ${item.isPast ? 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-100 dark:border-slate-700/60 opacity-60' : item.isActive ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/50' : 'bg-slate-50 dark:bg-slate-900 border-slate-100 dark:border-slate-700'}`}>
+                            <span className={`absolute -left-[19px] top-3.5 w-2.5 h-2.5 rounded-full border-2 ${item.isPast ? 'bg-emerald-500 border-emerald-500' : item.isActive ? 'bg-indigo-600 border-indigo-200' : 'bg-white dark:bg-slate-800 border-slate-400'}`} />
+                            <div className="flex flex-wrap items-center gap-1 mb-0.5">
+                              <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">{dateLabel}</span>
+                              {item.isActive && (
+                                <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                                  Berlangsung
+                                </span>
+                              )}
+                              {item.kategori === 'penting' && !item.isPast && (
+                                <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300">
+                                  Penting
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug">{item.judul}</p>
+                            {item.deskripsi && (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{item.deskripsi}</p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {timelineItems.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllTimeline(v => !v)}
+                        className="mt-2.5 w-full py-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 rounded-xl transition-colors"
+                      >
+                        {showAllTimeline ? 'Ringkas' : `Lihat Semua (${timelineItems.length})`}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </aside>

@@ -1054,7 +1054,7 @@ async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewer
     const rows = result(
       await db
         .from("TimelineKegiatan")
-        .select("ID,Judul,Deskripsi,TanggalMulai,TanggalSelesai,Kategori,Aktif,DibuatPada,DiperbaruiPada")
+        .select("ID,Judul,Deskripsi,TanggalMulai,TanggalSelesai,Kategori,Aktif,TampilDiMentor,TampilDiDPL,DibuatPada,DiperbaruiPada")
         .order("TanggalMulai", { ascending: true, nullsFirst: false })
         .order("TanggalSelesai", { ascending: true, nullsFirst: false })
         .order("DibuatPada", { ascending: true }),
@@ -1066,7 +1066,9 @@ async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewer
       tanggalMulai: r.TanggalMulai || "",
       tanggalSelesai: r.TanggalSelesai || "",
       kategori: r.Kategori || "agenda",
-      aktif: r.Aktif !== false,
+      aktif: r.Aktif === true,
+      tampilDiMentor: r.TampilDiMentor === true,
+      tampilDiDPL: r.TampilDiDPL === true,
     }));
   }
   if (action === "superAdminSaveTimeline") {
@@ -1077,6 +1079,8 @@ async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewer
     const tanggalSelesai = body.tanggalSelesai ? String(body.tanggalSelesai).trim() : null;
     const kategori = ["agenda", "penting", "pengingat"].includes(body.kategori) ? body.kategori : "agenda";
     const aktif = body.aktif !== false;
+    const tampilDiMentor = body.tampilDiMentor === true;
+    const tampilDiDPL = body.tampilDiDPL === true;
 
     if (!judul) throw new AdminError("Judul agenda/pengumuman wajib diisi.", "VALIDATION");
     if (tanggalMulai && tanggalSelesai && tanggalSelesai < tanggalMulai) {
@@ -1096,6 +1100,8 @@ async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewer
             TanggalSelesai: finalSelesai,
             Kategori: kategori,
             Aktif: aktif,
+            TampilDiMentor: tampilDiMentor,
+            TampilDiDPL: tampilDiDPL,
             DiperbaruiPada: now,
           })
           .eq("ID", id)
@@ -1116,6 +1122,8 @@ async function handleSuperAdminUpdateEntities(db, key, body, action, getReviewer
         TanggalSelesai: finalSelesai,
         Kategori: kategori,
         Aktif: aktif,
+        TampilDiMentor: tampilDiMentor,
+        TampilDiDPL: tampilDiDPL,
         DibuatPada: now,
         DiperbaruiPada: now,
       }),
