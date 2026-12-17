@@ -768,6 +768,12 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     
     const mhsLogs = [...(detailData.logbooks || [])].sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
     const mhsLaporans = [...(detailData.laporan || [])].sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+    const isDplReviewer = reviewerInfo?.role === 'dpl';
+    const myPendingStatus = isDplReviewer ? 'Menunggu Persetujuan DPL' : 'Menunggu Persetujuan Mentor';
+    const otherPendingStatus = isDplReviewer ? 'Menunggu Persetujuan Mentor' : 'Menunggu Persetujuan DPL';
+    const otherStageNote = isDplReviewer
+      ? 'Masih menunggu persetujuan Mentor terlebih dahulu.'
+      : 'Sudah diteruskan ke DPL — saat ini menunggu persetujuan DPL.';
 
     return (
       <div className="flex flex-col h-screen bg-slate-50 dark:bg-slate-950 overflow-hidden w-full relative">
@@ -849,7 +855,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                       )}
                     </div>
 
-                    {lap.status.includes('Menunggu') && (
+                    {lap.status === myPendingStatus ? (
                       <div className="flex gap-2 sm:gap-3 mt-4">
                         <button
                           onClick={() => handleApprove(lap.id, 'laporan')}
@@ -860,6 +866,10 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         </button>
                         <button onClick={() => setRevisiModal({ isOpen: true, itemId: lap.id, type: 'laporan', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/30 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold active:scale-95 transition-transform">Revisi</button>
                       </div>
+                    ) : lap.status === otherPendingStatus && (
+                      <p className="mt-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3 py-2 rounded-xl">
+                        {otherStageNote}
+                      </p>
                     )}
                   </div>
                 ))}
@@ -905,7 +915,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                       <span className="truncate">{getLogMkNames(log, detailData.mataKuliah)}</span>
                     </div>
 
-                    {log.status.includes('Menunggu') && (
+                    {log.status === myPendingStatus ? (
                       <div className="flex gap-2 sm:gap-3 mt-4 pt-4 border-t border-slate-100 dark:border-slate-700">
                         <button
                           onClick={() => handleApprove(log.id, 'logbook')}
@@ -916,6 +926,10 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         </button>
                         <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-100 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-300 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors active:scale-95">Revisi</button>
                       </div>
+                    ) : log.status === otherPendingStatus && (
+                      <p className="mt-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3 py-2 rounded-xl">
+                        {otherStageNote}
+                      </p>
                     )}
                   </div>
                 ))}
@@ -1049,21 +1063,24 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
           {/* KOLOM KIRI: Ringkasan + Tabs (Sticky di laptop, tanpa double scrollbar) */}
           <aside className="lg:col-span-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto space-y-3 mb-4 lg:mb-0">
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-              <div className="gsap-rev-stat bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col items-center justify-center">
+              <div className="gsap-rev-stat bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col items-center justify-center text-center">
                 <p className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white">{mhsList.length}</p>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Mhs</p>
+                <p className="text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider mt-0.5">Mhs</p>
+                <p className="text-[9px] font-medium text-slate-400 dark:text-slate-500 mt-0.5">Bimbingan</p>
               </div>
-              <div className="gsap-rev-stat bg-indigo-50 dark:bg-indigo-950/60 rounded-2xl p-3 sm:p-4 border border-indigo-100 dark:border-indigo-800/60 shadow-sm flex flex-col items-center justify-center relative">
+              <div className="gsap-rev-stat bg-indigo-50 dark:bg-indigo-950/60 rounded-2xl p-3 sm:p-4 border border-indigo-100 dark:border-indigo-800/60 shadow-sm flex flex-col items-center justify-center text-center relative">
                 {pendingLogs.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full animate-ping"></span>}
                 {pendingLogs.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
                 <p className="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-300">{pendingLogs.length}</p>
-                <p className="text-[10px] font-bold text-indigo-500 dark:text-indigo-300/80 uppercase tracking-wider mt-0.5">Logbook</p>
+                <p className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 uppercase tracking-wider mt-0.5">Logbook</p>
+                <p className="text-[9px] font-medium text-indigo-500/80 dark:text-indigo-300/70 mt-0.5">Perlu Review</p>
               </div>
-              <div className="gsap-rev-stat bg-emerald-50 dark:bg-emerald-950/50 rounded-2xl p-3 sm:p-4 border border-emerald-100 dark:border-emerald-800/60 shadow-sm flex flex-col items-center justify-center relative">
+              <div className="gsap-rev-stat bg-emerald-50 dark:bg-emerald-950/50 rounded-2xl p-3 sm:p-4 border border-emerald-100 dark:border-emerald-800/60 shadow-sm flex flex-col items-center justify-center text-center relative">
                 {pendingLaporan.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-amber-500 rounded-full animate-ping"></span>}
                 {pendingLaporan.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-amber-500 rounded-full border-2 border-white dark:border-slate-900"></span>}
                 <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-300">{pendingLaporan.length}</p>
-                <p className="text-[10px] font-bold text-emerald-600/80 dark:text-emerald-300/80 uppercase tracking-wider mt-0.5">Laporan</p>
+                <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-300 uppercase tracking-wider mt-0.5">Laporan</p>
+                <p className="text-[9px] font-medium text-emerald-600/80 dark:text-emerald-300/70 mt-0.5">Perlu Review</p>
               </div>
             </div>
 
@@ -1103,8 +1120,24 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 <div className="w-20 h-20 sm:w-24 sm:h-24 bg-emerald-50 dark:bg-emerald-900/20 rounded-full flex items-center justify-center mx-auto mb-5">
                   <CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-500" />
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">Semua Selesai!</h3>
-                <p className="text-sm text-slate-500 dark:text-slate-400 max-w-xs mx-auto">Tidak ada antrean logbook maupun laporan yang perlu direview saat ini.</p>
+                <h3 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">Tidak Ada Antrean Perlu Review</h3>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                  Belum ada logbook atau laporan berstatus{' '}
+                  <b className="text-slate-700 dark:text-slate-200">
+                    {reviewerInfo?.role === 'dpl' ? 'Menunggu Persetujuan DPL' : 'Menunggu Persetujuan Mentor'}
+                  </b>{' '}
+                  saat ini. Data yang masih Draf, sudah Disetujui, Revisi, atau menunggu tahap{' '}
+                  {reviewerInfo?.role === 'dpl' ? 'Mentor' : 'DPL'} dapat dilihat di tab <b className="text-slate-700 dark:text-slate-200">Mahasiswa</b>.
+                </p>
+                {mhsList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('mahasiswa')}
+                    className="mt-5 inline-flex items-center gap-1.5 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-sm transition-colors"
+                  >
+                    Lihat Daftar Mahasiswa ({mhsList.length}) <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             ) : (
               <div className="space-y-6">
