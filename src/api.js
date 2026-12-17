@@ -330,7 +330,22 @@ export const api = {
     if (error) throw new Error(error.message || 'Gagal menyimpan Bagian 3.');
     cacheClear(`profil123_${nim}`);
     cacheClear(`profile_${nim}`);
-    return true;
+    let forwarded = { updatedLogbooks: 0, updatedLaporan: 0 };
+    if (!String(data.mentorNama || '').trim() && !String(data.mentorEmail || '').trim()) {
+      const res = await reviewerRequest('forwardPendingMentorToDpl', { nim }).catch(() => null);
+      if (res) {
+        forwarded = res;
+        if ((res.updatedLogbooks || 0) + (res.updatedLaporan || 0) > 0) {
+          cacheClear(`logbooks_${nim}`);
+          cacheClear(`laporan_${nim}`);
+        }
+      }
+    }
+    return {
+      ok: true,
+      forwardedLogbooks: forwarded.updatedLogbooks || 0,
+      forwardedLaporan: forwarded.updatedLaporan || 0,
+    };
   },
 
   // --- LOGBOOK ---

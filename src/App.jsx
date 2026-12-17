@@ -1036,11 +1036,17 @@ const ResetPasswordView = ({ token, onDone }) => {
   );
 };
 
+const isMentorPlaceholder = (v) =>
+  /^(-+|--|tidak\s*ada|tdk\s*ada|belum\s*ada|ga\s*ada|gak\s*ada|nggak\s*ada|none|null|n\/a|na|kosong|0+)$/i.test(String(v || '').trim());
+
 // 3. Profile Setup View
-const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggestions, onSave, onBagianSaved, onDocUploaded, onSessionExpired, onBack, showToast }) => {
+const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggestions, logbooks = [], laporanAkhir = null, onSave, onBagianSaved, onDocUploaded, onSessionExpired, onBack, showToast }) => {
   const setupRootRef = useRef(null);
   const [step, setStep] = useState(1);
   useStudentGsap(setupRootRef, [step]);
+  const [noMentor, setNoMentor] = useState(() =>
+    !userProfile?.mentorNama && !userProfile?.mentorJabatan && !userProfile?.mentorWa && !userProfile?.mentorEmail
+  );
   const [isSaving, setIsSaving] = useState(false); // khusus tombol "Simpan Berkas" (Bagian 4, lewat Apps Script)
   const [isReminding, setIsReminding] = useState(false);
   const [logbookFilter, setLogbookFilter] = useState('semua');
@@ -1209,6 +1215,8 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
           dplWa: data.dplWa ?? prev.dplWa,
           dplEmail: data.dplEmail ?? prev.dplEmail,
         }));
+        const hasLoadedMentor = Boolean(data.mentorNama || data.mentorJabatan || data.mentorWa || data.mentorEmail);
+        setNoMentor(!hasLoadedMentor);
       } catch (err) {
         showToast(err.message || 'Gagal memuat Bagian 1-3 dari Supabase.', 'error');
       }
@@ -1233,6 +1241,8 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
   // realtime hanya menerima angka dan selalu diawali "628", sama seperti
   // field No WhatsApp di form Daftar.
   const handleWaChange = (field, rawValue) => handleChange(field, sanitizeWaNumber(rawValue));
+  const handleEmailChange = (field, rawValue) =>
+    handleChange(field, String(rawValue || '').toLowerCase().replace(/\s+/g, ''));
   // Saat nama dosen dipilih dari daftar referensi (tabel Supabase
   // "datadosen"), NUPTK, WA, dan Email OTOMATIS ikut terisi kalau memang
   // ada datanya -- field-fieldnya TETAP input biasa (bukan disabled),
@@ -1264,7 +1274,7 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
       dplNama: namaTerpilih || '',
       dplNuptk: found?.nuptk || '',
       dplWa: found?.wa || '62',
-      dplEmail: found?.email || '',
+      dplEmail: found?.email ? String(found.email).trim().toLowerCase() : '',
     }));
     setDirtySteps(prev => ({ ...prev, 3: true }));
   };
@@ -1403,11 +1413,16 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
     formData.lokasi &&
     !hasStep1ContactConflict;
 
+  const mentorNamaInvalidPlaceholder = !noMentor && isMentorPlaceholder(formData.mentorNama);
+  const mentorJabatanInvalidPlaceholder = !noMentor && isMentorPlaceholder(formData.mentorJabatan);
+
   const validateStep3 = () =>
     (!formData.dplWa || String(formData.dplWa || '').startsWith('628')) &&
     (!formData.dplNama || !!formData.dplNuptk) &&
     (!formData.mentorEmail || isValidEmailFormat(formData.mentorEmail)) &&
     (!formData.dplEmail || isValidEmailFormat(formData.dplEmail)) &&
+    !mentorNamaInvalidPlaceholder &&
+    !mentorJabatanInvalidPlaceholder &&
     !hasStep3ContactConflict;
 
   // --- Simpan per Bagian -- LANGSUNG ke Supabase (Bagian 1, 2, 3), lihat
@@ -1477,14 +1492,42 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
     }
   };
 
+  const handleSetNoMentor = (val) => {
+    setNoMentor(val);
+    if (val) {
+      setFormData(prev => ({
+        ...prev,
+        mentorNama: '',
+        mentorJabatan: '',
+        mentorWa: '',
+        mentorEmail: '',
+      }));
+      setDirtySteps(prev => ({ ...prev, 3: true }));
+    }
+  };
+
   const handleSaveStep3 = async () => {
     if (hasStep3ContactConflict) {
       showToast('Nomor WhatsApp dan Email Mentor/DPL tidak boleh sama dengan Informasi Pribadi Anda.', 'error');
       return;
     }
+    if (mentorNamaInvalidPlaceholder || mentorJabatanInvalidPlaceholder) {
+      showToast("Jangan isi '-' atau 'tidak ada'. Pilih 'Tidak Ada Mentor' di atas jika tidak punya mentor.", 'error');
+      return;
+    }
     if (!validateStep3()) {
       showToast('Cek kembali format WA dan NUPTK DPL', 'error');
       return;
+    }
+    const isClearingMentor = !String(formData.mentorNama || '').trim() && !String(formData.mentorEmail || '').trim();
+    const pendingMentorCount =
+      (logbooks || []).filter(l => l.status === 'Menunggu Persetujuan Mentor').length +
+      (laporanAkhir?.status === 'Menunggu Persetujuan Mentor' ? 1 : 0);
+    if (isClearingMentor && pendingMentorCount > 0) {
+      const ok = window.confirm(
+        `Anda memiliki ${pendingMentorCount} logbook/laporan yang masih menunggu persetujuan Mentor. Karena data Mentor dikosongkan, teruskan semuanya langsung ke DPL?`
+      );
+      if (!ok) return;
     }
     const password = session.getPassword();
     if (!password) {
@@ -1494,14 +1537,23 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
     }
     setIsSavingStep(prev => ({ ...prev, 3: true }));
     try {
-      await api.saveProfilStep3(currentNim, password, formData);
+      const payloadToSave = isClearingMentor
+        ? { ...formData, mentorNama: '', mentorJabatan: '', mentorWa: '', mentorEmail: '' }
+        : formData;
+      const saveRes = await api.saveProfilStep3(currentNim, password, payloadToSave);
       setDirtySteps(prev => ({ ...prev, 3: false }));
-      showToast('Bagian 3 (Mentor & DPL) berhasil disimpan.');
+      const totalForwarded = (saveRes?.forwardedLogbooks || 0) + (saveRes?.forwardedLaporan || 0);
+      showToast(
+        totalForwarded > 0
+          ? `Data Mentor dikosongkan & ${totalForwarded} logbook/laporan diteruskan langsung ke DPL.`
+          : 'Bagian 3 (Mentor & DPL) berhasil disimpan.'
+      );
       onBagianSaved?.({
-        mentorNama: formData.mentorNama, mentorJabatan: formData.mentorJabatan,
-        mentorWa: formData.mentorWa, mentorEmail: formData.mentorEmail,
+        mentorNama: payloadToSave.mentorNama, mentorJabatan: payloadToSave.mentorJabatan,
+        mentorWa: payloadToSave.mentorWa, mentorEmail: payloadToSave.mentorEmail,
         dplNama: formData.dplNama, dplNuptk: formData.dplNuptk,
         dplWa: formData.dplWa, dplEmail: formData.dplEmail,
+        _forwardedToDpl: totalForwarded > 0,
       });
     } catch (err) {
       showToast(err.message || 'Gagal menyimpan Bagian 3.', 'error');
@@ -1598,8 +1650,11 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                 <Input
                   label="Email Aktif"
                   type="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={formData.email}
-                  onChange={e => handleChange('email', e.target.value)}
+                  onChange={e => handleEmailChange('email', e.target.value)}
                   error={
                     formData.email && !isValidEmailFormat(formData.email)
                       ? 'Format email tidak valid'
@@ -1777,33 +1832,84 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
             )}
 
             <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
-              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-5 flex items-center gap-2">
-                <User className="w-5 h-5 text-indigo-500" /> Data Mentor (Mitra)
-              </h2>
-              <Input label="Nama Lengkap" placeholder="Bpk. Budi Santoso" value={formData.mentorNama} onChange={e => handleChange('mentorNama', e.target.value)} />
-              <Input label="Jabatan di Mitra" value={formData.mentorJabatan} onChange={e => handleChange('mentorJabatan', e.target.value)} />
-              <Input
-                label="WhatsApp (Awali 628)"
-                type="tel"
-                inputMode="numeric"
-                placeholder="628..."
-                value={formData.mentorWa}
-                onChange={e => handleWaChange('mentorWa', e.target.value)}
-                error={studentWaSameAsMentor ? 'Nomor WhatsApp Mentor tidak boleh sama dengan WhatsApp pribadi Anda' : ''}
-              />
-              <Input
-                label="Email Aktif"
-                type="email"
-                value={formData.mentorEmail}
-                onChange={e => handleChange('mentorEmail', e.target.value)}
-                error={
-                  formData.mentorEmail && !isValidEmailFormat(formData.mentorEmail)
-                    ? 'Format email tidak valid'
-                    : studentEmailSameAsMentor
-                      ? 'Email Mentor tidak boleh sama dengan Email pribadi Anda'
-                      : ''
-                }
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <User className="w-5 h-5 text-indigo-500" /> Data Mentor (Mitra)
+                </h2>
+                {!noMentor && (formData.mentorNama || formData.mentorJabatan || formData.mentorWa || formData.mentorEmail) && (
+                  <button
+                    type="button"
+                    onClick={() => handleSetNoMentor(true)}
+                    className="text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 px-3 py-1.5 rounded-xl transition-colors"
+                  >
+                    Kosongkan Data Mentor
+                  </button>
+                )}
+              </div>
+
+              <div className="bg-slate-100 dark:bg-slate-900 p-1 rounded-xl flex gap-1 mb-5">
+                <button
+                  type="button"
+                  onClick={() => handleSetNoMentor(false)}
+                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all ${!noMentor ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                >
+                  Ada Mentor di Mitra
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetNoMentor(true)}
+                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all ${noMentor ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'}`}
+                >
+                  Tidak Ada Mentor
+                </button>
+              </div>
+
+              {noMentor ? (
+                <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 rounded-2xl p-4 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 leading-relaxed">
+                  Data Mentor dikosongkan. Seluruh Logbook & Laporan Akhir Anda akan langsung diteruskan ke <b>DPL</b> untuk disetujui (jangan lupa klik <b>Simpan Bagian Ini</b> di bawah).
+                </div>
+              ) : (
+                <>
+                  <Input
+                    label="Nama Lengkap"
+                    placeholder="Bpk. Budi Santoso"
+                    value={formData.mentorNama}
+                    onChange={e => handleChange('mentorNama', e.target.value)}
+                    error={mentorNamaInvalidPlaceholder ? "Jangan isi '-' atau 'tidak ada'. Pilih 'Tidak Ada Mentor' di atas jika tidak punya mentor." : ''}
+                  />
+                  <Input
+                    label="Jabatan di Mitra"
+                    value={formData.mentorJabatan}
+                    onChange={e => handleChange('mentorJabatan', e.target.value)}
+                    error={mentorJabatanInvalidPlaceholder ? "Jangan isi '-' atau 'tidak ada'. Pilih 'Tidak Ada Mentor' di atas jika tidak punya mentor." : ''}
+                  />
+                  <Input
+                    label="WhatsApp (Awali 628)"
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="628..."
+                    value={formData.mentorWa}
+                    onChange={e => handleWaChange('mentorWa', e.target.value)}
+                    error={studentWaSameAsMentor ? 'Nomor WhatsApp Mentor tidak boleh sama dengan WhatsApp pribadi Anda' : ''}
+                  />
+                  <Input
+                    label="Email Aktif"
+                    type="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={formData.mentorEmail}
+                    onChange={e => handleEmailChange('mentorEmail', e.target.value)}
+                    error={
+                      formData.mentorEmail && !isValidEmailFormat(formData.mentorEmail)
+                        ? 'Format email tidak valid'
+                        : studentEmailSameAsMentor
+                          ? 'Email Mentor tidak boleh sama dengan Email pribadi Anda'
+                          : ''
+                    }
+                  />
+                </>
+              )}
             </div>
 
             <div className="gsap-mhs-reveal bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
@@ -1872,10 +1978,13 @@ const ProfileSetupView = ({ userProfile, currentNim, masterData, programSuggesti
                 error={studentWaSameAsDpl ? 'Nomor WhatsApp DPL tidak boleh sama dengan WhatsApp pribadi Anda' : ''}
               />
               <Input
-                label="Email Kampus"
+                label="Email Aktif"
                 type="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={formData.dplEmail}
-                onChange={e => handleChange('dplEmail', e.target.value)}
+                onChange={e => handleEmailChange('dplEmail', e.target.value)}
                 error={
                   formData.dplEmail && !isValidEmailFormat(formData.dplEmail)
                     ? 'Format email tidak valid'
@@ -5485,7 +5594,20 @@ export default function App() {
   // "kosong" walau Bagian 2 baru saja berhasil disimpan (data ada di
   // Supabase, tapi `profile` di App.jsx belum tahu).
   const handleBagianSaved = (partial) => {
-    setProfile(prev => ({ ...(prev || { nim: user?.nim }), ...partial }));
+    const { _forwardedToDpl, ...cleanPartial } = partial || {};
+    setProfile(prev => ({ ...(prev || { nim: user?.nim }), ...cleanPartial }));
+    if (_forwardedToDpl) {
+      setLogbooks(prev =>
+        (prev || []).map(lb =>
+          lb.status === 'Menunggu Persetujuan Mentor' ? { ...lb, status: 'Menunggu Persetujuan DPL' } : lb
+        )
+      );
+      setLaporanAkhir(prev =>
+        prev && prev.status === 'Menunggu Persetujuan Mentor'
+          ? { ...prev, status: 'Menunggu Persetujuan DPL' }
+          : prev
+      );
+    }
   };
 
   // Dipanggil ProfileSetupView SETELAH satu dokumen pendukung (Bagian 4)
@@ -5608,6 +5730,8 @@ export default function App() {
             currentNim={user?.nim} 
             masterData={masterData}
             programSuggestions={programSuggestions}
+            logbooks={logbooks}
+            laporanAkhir={laporanAkhir}
             onSave={handleSaveProfile} 
             onBagianSaved={handleBagianSaved}
             onDocUploaded={handleDocUploaded}

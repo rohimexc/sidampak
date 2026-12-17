@@ -300,6 +300,36 @@ async function updateLogbookMkDpl(db, reviewer, { id, pemetaanMk }) {
   return { id: saved.ID, status: row.Status, pemetaanMk: cleaned };
 }
 
+async function forwardPendingMentorToDpl(db, nim) {
+  const cleanNim = String(nim || "").trim();
+  if (!cleanNim) throw new ReviewerError("NIM wajib diisi.", "VALIDATION");
+  const pb = result(await db.from("Pembimbing").select("MentorEmail,DosenNUPTK").eq("NIM", cleanNim).maybeSingle());
+  if (!pb || !pb.DosenNUPTK) {
+    return { updatedLogbooks: 0, updatedLaporan: 0 };
+  }
+  if (pb.MentorEmail && String(pb.MentorEmail).trim() !== "") {
+    return { updatedLogbooks: 0, updatedLaporan: 0 };
+  }
+
+  const now = new Date().toISOString();
+  const patch = { Status: "Menunggu Persetujuan DPL", DiperbaruiPada: now };
+  const [lbRows, lapRows] = await Promise.all([
+    db.from("Logbook").update(patch).eq("NIM", cleanNim).eq("Status", "Menunggu Persetujuan Mentor").select("ID"),
+    db.from("Laporan").update(patch).eq("NIM", cleanNim).eq("Status", "Menunggu Persetujuan Mentor").select("ID"),
+  ]);
+  const updatedLogbooks = (lbRows?.data || []).length;
+  const updatedLaporan = (lapRows?.data || []).length;
+
+  if (updatedLogbooks > 0 || updatedLaporan > 0) {
+    notifyNextReviewerForNim(db, {
+      nim: cleanNim,
+      type: updatedLaporan > 0 ? "laporan" : "logbook",
+      targetRole: "dpl",
+    }).catch(() => {});
+  }
+  return { updatedLogbooks, updatedLaporan };
+}
+
 async function bulkApprove(db, reviewer, { logbookIds = [], laporanIds = [] }) {
   const lbIds = Array.isArray(logbookIds) ? logbookIds.filter(Boolean) : [];
   const lapIds = Array.isArray(laporanIds) ? laporanIds.filter(Boolean) : [];
@@ -396,12 +426,16 @@ export function createReviewerHandler(db, secret) {
       const body = await request.json().catch(() => null);
       const allowedActions = [
         "getReviewerQueue", "getMahasiswaDetailForReviewer", "reviewApprove", "reviewRevisi", "reviewBulkApprove",
-        "updateLogbookMkDpl",
+        "updateLogbookMkDpl", "forwardPendingMentorToDpl",
         "subscribePush", "unsubscribePush", "testPush", "notifyReviewerPush",
         "subscribeStudentPush", "unsubscribeStudentPush", "testStudentPush",
       ];
       if (!body || !allowedActions.includes(body.action)) {
         throw new ReviewerError("Aksi reviewer tidak dikenali.", "VALIDATION");
+      }
+      if (body.action === "forwardPendingMentorToDpl") {
+        const res = await forwardPendingMentorToDpl(db, body.nim);
+        return response({ ok: true, data: res });
       }
       if (body.action === "subscribeStudentPush") {
         const res = await saveStudentPushSubscription(db, body.nim, body.subscription, request.headers.get("user-agent") || "");
