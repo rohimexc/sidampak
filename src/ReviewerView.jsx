@@ -311,6 +311,8 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
   const [detailData, setDetailData] = useState(null);
 
   const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [approveConfirm, setApproveConfirm] = useState(null);
+  const [detailLogFilter, setDetailLogFilter] = useState('all');
   const [revisiModal, setRevisiModal] = useState({ isOpen: false, itemId: null, type: '', text: '' });
   const [isSubmittingRevisi, setIsSubmittingRevisi] = useState(false);
 
@@ -466,6 +468,19 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     }
   };
 
+  const requestApproveLaporan = (id, fileName) => {
+    const isDpl = reviewerInfo?.role === 'dpl';
+    setApproveConfirm({
+      mode: 'single',
+      id,
+      type: 'laporan',
+      title: 'Setujui Laporan Akhir?',
+      description: isDpl
+        ? `Laporan "${fileName || 'Laporan Akhir'}" akan disahkan dengan status Disetujui.`
+        : `Laporan "${fileName || 'Laporan Akhir'}" akan disetujui dan diteruskan ke DPL untuk verifikasi akhir.`,
+    });
+  };
+
   const handleSubmitRevisi = async () => {
     if (!revisiModal.text.trim()) {
       showToast('Catatan revisi tidak boleh kosong', 'error');
@@ -530,12 +545,9 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     }
   };
 
-  const handleBulkApprove = async () => {
+  const executeBulkApprove = async () => {
     const total = selectedLogs.length + selectedLaporans.length;
     if (total === 0) return;
-    if (total > 1 && !window.confirm(`Anda yakin ingin menyetujui ${total} item terpilih sekaligus?`)) {
-      return;
-    }
     setIsBulkApproving(true);
     try {
       const res = await api.reviewBulkApprove(selectedLogs, selectedLaporans, reviewerToken);
@@ -551,6 +563,69 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     } finally {
       setIsBulkApproving(false);
     }
+  };
+
+  const handleBulkApprove = () => {
+    const total = selectedLogs.length + selectedLaporans.length;
+    if (total === 0) return;
+    if (total === 1) {
+      executeBulkApprove();
+      return;
+    }
+    const isDpl = reviewerInfo?.role === 'dpl';
+    setApproveConfirm({
+      mode: 'bulk',
+      title: `Setujui ${total} Dokumen Terpilih?`,
+      description: isDpl
+        ? `${total} dokumen terpilih akan langsung disahkan menjadi Disetujui.`
+        : `${total} dokumen terpilih akan disetujui dan diteruskan ke DPL.`,
+    });
+  };
+
+  const renderApproveConfirmModal = () => {
+    if (!approveConfirm) return null;
+    const isBusy = isBulkApproving || (approveConfirm.mode === 'single' && actionLoadingId === approveConfirm.id);
+    return (
+      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-end sm:items-center justify-center sm:p-6">
+        <div className="bg-white dark:bg-slate-800 rounded-t-[2rem] sm:rounded-[2rem] p-6 w-full sm:max-w-md shadow-2xl border border-slate-100 dark:border-slate-700 space-y-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0">
+              <CheckCircle className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100">{approveConfirm.title}</h3>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">{approveConfirm.description}</p>
+            </div>
+          </div>
+          <div className="flex gap-3 pt-1">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => setApproveConfirm(null)}
+              className="flex-1 py-3 bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold rounded-xl text-xs sm:text-sm hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors disabled:opacity-60"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={async () => {
+                const payload = approveConfirm;
+                setApproveConfirm(null);
+                if (payload.mode === 'bulk') {
+                  await executeBulkApprove();
+                } else {
+                  await handleApprove(payload.id, payload.type);
+                }
+              }}
+              className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs sm:text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            >
+              {isBusy ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Ya, Setujui
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   const getLogMkNames = (log, mataKuliahList) => {
@@ -774,6 +849,10 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
     const otherStageNote = isDplReviewer
       ? 'Masih menunggu persetujuan Mentor terlebih dahulu.'
       : 'Sudah diteruskan ke DPL — saat ini menunggu persetujuan DPL.';
+    const detailPendingLogCount = mhsLogs.filter(l => l.status === myPendingStatus).length;
+    const detailApprovedLogCount = mhsLogs.filter(l => l.status === 'Disetujui').length;
+    const detailRevisiLogCount = mhsLogs.filter(l => (l.status || '').includes('Revisi')).length;
+    const visibleMhsLogs = detailLogFilter === 'pending' ? mhsLogs.filter(l => l.status === myPendingStatus) : mhsLogs;
 
     return (
       <div className="flex flex-col h-screen bg-slate-50 dark:bg-slate-950 overflow-hidden w-full relative">
@@ -785,23 +864,35 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
         />
         {/* Sticky Header Detail */}
         <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 pt-6 sm:pt-8 pb-4 shadow-sm border-b border-slate-100 dark:border-slate-800 z-20 shrink-0 w-full">
-          <div className="max-w-7xl mx-auto flex items-center gap-4">
-            <button onClick={() => setSelectedMhsId(null)} className="p-2 -ml-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors shrink-0">
-              <ChevronLeft className="w-6 h-6 text-slate-700 dark:text-slate-200" />
+          <div className="max-w-7xl mx-auto flex items-center gap-3 sm:gap-4">
+            <button onClick={() => { setSelectedMhsId(null); setDetailLogFilter('all'); }} className="px-2.5 py-2 -ml-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors shrink-0 flex items-center gap-1 text-slate-700 dark:text-slate-200">
+              <ChevronLeft className="w-5 h-5" />
+              <span className="text-xs font-bold">Kembali</span>
             </button>
             <div className="flex-1 min-w-0">
               <h1 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-slate-100 tracking-tight truncate">{detailData.mahasiswa?.nama}</h1>
-              <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate">{detailData.mahasiswa?.nim} • {detailData.mahasiswa?.prodi}</p>
+              <p className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider truncate">{detailData.mahasiswa?.nim} • {detailData.mahasiswa?.prodi}</p>
             </div>
+          </div>
+          <div className="max-w-7xl mx-auto flex gap-2 overflow-x-auto pt-3 no-scrollbar">
+            <button type="button" onClick={() => document.getElementById('detail-sks')?.scrollIntoView({ behavior: 'smooth' })} className="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/30">
+              Capaian SKS ({selectedMhsMkProgress.length})
+            </button>
+            <button type="button" onClick={() => document.getElementById('detail-laporan')?.scrollIntoView({ behavior: 'smooth' })} className="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/30">
+              Laporan Akhir ({mhsLaporans.length})
+            </button>
+            <button type="button" onClick={() => document.getElementById('detail-logbook')?.scrollIntoView({ behavior: 'smooth' })} className="shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/30">
+              Riwayat Logbook ({mhsLogs.length})
+            </button>
           </div>
         </div>
 
         {/* Scrollable Detail Content */}
         <div className="flex-1 overflow-y-auto w-full">
-          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8 pb-32">
+          <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8 pb-16">
             
             {/* Section SKS */}
-            <section>
+            <section id="detail-sks">
               <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 uppercase tracking-wider">Capaian SKS</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 {selectedMhsMkProgress.map(mk => (
@@ -830,7 +921,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
             </section>
 
             {/* Section Laporan Akhir */}
-            <section>
+            <section id="detail-laporan">
               <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 uppercase tracking-wider flex items-center gap-2">
                 <Download className="w-4 h-4 text-emerald-500" /> Laporan Akhir
               </h2>
@@ -858,19 +949,21 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                     {lap.status === myPendingStatus ? (
                       <div className="flex gap-2 sm:gap-3 mt-4">
                         <button
-                          onClick={() => handleApprove(lap.id, 'laporan')}
+                          onClick={() => requestApproveLaporan(lap.id, lap.fileName)}
                           disabled={actionLoadingId === lap.id}
-                          className="flex-1 bg-emerald-500 text-white py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 active:scale-95 transition-transform disabled:opacity-70 shadow-sm shadow-emerald-500/20"
+                          className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-70 shadow-sm shadow-emerald-500/20"
                         >
-                          {actionLoadingId === lap.id ? <ButtonSpinner className="w-4 h-4" /> : null} Approve
+                          {actionLoadingId === lap.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui Laporan
                         </button>
-                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: lap.id, type: 'laporan', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/30 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold active:scale-95 transition-transform">Revisi</button>
+                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: lap.id, type: 'laporan', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-900/30 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold active:scale-95 transition-transform flex items-center justify-center gap-1.5">
+                          <AlertCircle className="w-4 h-4" /> Minta Revisi
+                        </button>
                       </div>
-                    ) : lap.status === otherPendingStatus && (
+                    ) : lap.status === otherPendingStatus ? (
                       <p className="mt-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3 py-2 rounded-xl">
                         {otherStageNote}
                       </p>
-                    )}
+                    ) : null}
                   </div>
                 ))}
                 {mhsLaporans.length === 0 && <p className="text-xs font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 text-center">Mahasiswa belum mengunggah Laporan Akhir.</p>}
@@ -878,12 +971,39 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
             </section>
 
             {/* Section Riwayat Logbook */}
-            <section>
-              <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-3 uppercase tracking-wider flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-indigo-500" /> Riwayat Logbook
-              </h2>
+            <section id="detail-logbook">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-indigo-500" /> Riwayat Logbook
+                  </h2>
+                  {mhsLogs.length > 0 && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {detailPendingLogCount} perlu review Anda · {detailApprovedLogCount} disetujui{detailRevisiLogCount > 0 ? ` · ${detailRevisiLogCount} revisi` : ''}
+                    </p>
+                  )}
+                </div>
+                {mhsLogs.length > 0 && (
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setDetailLogFilter('all')}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${detailLogFilter === 'all' ? 'bg-slate-900 dark:bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}`}
+                    >
+                      Semua ({mhsLogs.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDetailLogFilter('pending')}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${detailLogFilter === 'pending' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'}`}
+                    >
+                      Perlu Review Anda ({detailPendingLogCount})
+                    </button>
+                  </div>
+                )}
+              </div>
               <div className="space-y-4">
-                {mhsLogs.map(log => (
+                {visibleMhsLogs.map(log => (
                   <div key={log.id} className="bg-white dark:bg-slate-800 p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 hover:border-indigo-100 transition-colors">
                     <div className="flex justify-between items-start mb-3">
                       <span className={`text-[10px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wider ${getStatusBadgeClass(log.status)}`}>
@@ -922,18 +1042,28 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                           disabled={actionLoadingId === log.id}
                           className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-70 active:scale-95 shadow-sm shadow-emerald-500/20"
                         >
-                          {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : null} Approve
+                          {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui
                         </button>
-                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-100 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-300 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors active:scale-95">Revisi</button>
+                        <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-white dark:bg-slate-700 border border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-300 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold transition-colors active:scale-95 flex items-center justify-center gap-1.5">
+                          <AlertCircle className="w-4 h-4" /> Minta Revisi
+                        </button>
                       </div>
-                    ) : log.status === otherPendingStatus && (
+                    ) : log.status === otherPendingStatus ? (
                       <p className="mt-3 text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 px-3 py-2 rounded-xl">
                         {otherStageNote}
+                      </p>
+                    ) : log.status === 'Draf' && (
+                      <p className="mt-3 text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-900/60 px-3 py-2 rounded-xl">
+                        Masih berupa draf — belum dikirim mahasiswa untuk direview.
                       </p>
                     )}
                   </div>
                 ))}
-                {mhsLogs.length === 0 && <p className="text-center text-sm text-slate-500 dark:text-slate-400 py-8 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">Belum ada riwayat aktivitas.</p>}
+                {visibleMhsLogs.length === 0 && (
+                  <p className="text-center text-sm text-slate-500 dark:text-slate-400 py-8 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+                    {detailLogFilter === 'pending' ? 'Tidak ada logbook yang menunggu persetujuan Anda.' : 'Belum ada riwayat aktivitas.'}
+                  </p>
+                )}
               </div>
             </section>
           </div>
@@ -982,6 +1112,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
             </div>
           </div>
         )}
+        {renderApproveConfirmModal()}
       </div>
     );
   }
@@ -1065,8 +1196,8 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               <div className="gsap-rev-stat bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col items-center justify-center text-center">
                 <p className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white">{mhsList.length}</p>
-                <p className="text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider mt-0.5">Mhs</p>
-                <p className="text-[9px] font-medium text-slate-400 dark:text-slate-500 mt-0.5">Bimbingan</p>
+                <p className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider mt-0.5">Mahasiswa</p>
+                <p className="text-[9px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">Bimbingan</p>
               </div>
               <div className="gsap-rev-stat bg-indigo-50 dark:bg-indigo-950/60 rounded-2xl p-3 sm:p-4 border border-indigo-100 dark:border-indigo-800/60 shadow-sm flex flex-col items-center justify-center text-center relative">
                 {pendingLogs.length > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-rose-500 rounded-full animate-ping"></span>}
@@ -1116,7 +1247,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
           {/* TAB: ANTREAN */}
           {activeTab === 'antrean' && (
             (pendingLogs.length === 0 && pendingLaporan.length === 0) ? (
-              <div className="bg-white dark:bg-slate-800 p-8 sm:p-12 rounded-[2rem] text-center border border-slate-100 dark:border-slate-700 shadow-sm mt-4 w-full">
+              <div className="bg-white dark:bg-slate-800 p-8 sm:p-10 rounded-[2rem] text-center border border-slate-100 dark:border-slate-700 shadow-sm mt-2 lg:mt-0 w-full">
                 <div className="w-20 h-20 sm:w-24 sm:h-24 bg-emerald-50 dark:bg-emerald-900/20 rounded-full flex items-center justify-center mx-auto mb-5">
                   <CheckCircle className="w-10 h-10 sm:w-12 sm:h-12 text-emerald-500" />
                 </div>
@@ -1140,9 +1271,27 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 )}
               </div>
             ) : (
-              <div className="space-y-6">
+              <div className="space-y-4">
+                <div className="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-800/40 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] sm:text-xs font-medium text-indigo-800 dark:text-indigo-200">
+                    {reviewerInfo?.role === 'dpl'
+                      ? 'Menyetujui akan mengesahkan logbook/laporan sebagai Disetujui.'
+                      : 'Menyetujui akan meneruskan logbook/laporan ke DPL. Meminta revisi akan mengembalikannya ke mahasiswa.'}
+                  </p>
+                  {filteredPendingLaporan.length > 0 && filteredPendingLogs.length > 0 && (
+                    <div className="flex gap-1.5 shrink-0">
+                      <button type="button" onClick={() => document.getElementById('queue-laporan')?.scrollIntoView({ behavior: 'smooth' })} className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        {filteredPendingLaporan.length} Laporan
+                      </button>
+                      <button type="button" onClick={() => document.getElementById('queue-logbook')?.scrollIntoView({ behavior: 'smooth' })} className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                        {filteredPendingLogs.length} Logbook
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="bg-white dark:bg-slate-800 p-3 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm sticky top-2 z-20">
-                  <div className="flex flex-wrap sm:flex-nowrap justify-between items-center gap-2">
+                  <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2">
                     <div className="relative flex-1 min-w-[180px]">
                       <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                       <input
@@ -1153,30 +1302,33 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none"
                       />
                       {queueSearchTerm && (
-                        <button onClick={() => setQueueSearchTerm('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
+                        <button onClick={() => setQueueSearchTerm('')} aria-label="Hapus pencarian" className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setQueueSort(prev => prev === 'newest' ? 'oldest' : 'newest')}
-                      className="text-xs font-bold text-slate-600 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 px-3 py-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors flex items-center gap-1.5 shrink-0"
-                    >
-                      <ArrowUpDown className="w-3.5 h-3.5" />
-                      {queueSort === 'newest' ? 'Terbaru' : 'Terlama'}
-                    </button>
-                    <button
-                      onClick={handleSelectAll}
-                      className="text-xs font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 px-3.5 py-2 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors active:scale-95 shrink-0"
-                    >
-                      {(selectedLogs.length === filteredPendingLogs.length && selectedLaporans.length === filteredPendingLaporan.length && (filteredPendingLogs.length > 0 || filteredPendingLaporan.length > 0)) ? 'Batal Pilih' : 'Pilih Semua'}
-                    </button>
+                    <div className="grid grid-cols-2 sm:flex gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setQueueSort(prev => prev === 'newest' ? 'oldest' : 'newest')}
+                        className="text-xs font-bold text-slate-600 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 px-3 py-2.5 sm:py-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <ArrowUpDown className="w-3.5 h-3.5" />
+                        {queueSort === 'newest' ? 'Terbaru' : 'Terlama'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSelectAll}
+                        className="text-xs font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 px-3.5 py-2.5 sm:py-2 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors active:scale-95 flex items-center justify-center"
+                      >
+                        {(selectedLogs.length === filteredPendingLogs.length && selectedLaporans.length === filteredPendingLaporan.length && (filteredPendingLogs.length > 0 || filteredPendingLaporan.length > 0)) ? 'Batal Pilih' : 'Pilih Semua'}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 {filteredPendingLaporan.length > 0 && (
-                  <div className="mb-8">
+                  <div id="queue-laporan" className="mb-8">
                     <h3 className="text-[10px] sm:text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mb-4 flex items-center gap-2"><Download className="w-4 h-4" /> Antrean Laporan Akhir</h3>
                     <div className="space-y-4">
                       {filteredPendingLaporan.map(lap => {
@@ -1186,13 +1338,15 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                           <div key={lap.id} className={`gsap-rev-card bg-emerald-50/40 dark:bg-slate-800 p-4 sm:p-6 rounded-3xl shadow-sm border transition-colors ${isSelected ? 'border-emerald-400 bg-emerald-100/40 dark:bg-emerald-900/20' : 'border-emerald-100/60 dark:border-slate-700'}`}>
                             <div className="flex justify-between items-start mb-4 border-b border-emerald-100/50 dark:border-slate-700 pb-4">
                               <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 pr-3">
-                                <div
-                                  className="w-6 h-6 sm:w-7 sm:h-7 border-2 rounded-lg flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-white dark:bg-slate-900"
+                                <button
+                                  type="button"
+                                  aria-label={`Pilih laporan ${mhs.nama || ''}`}
+                                  className="w-7 h-7 sm:w-8 sm:h-8 border-2 rounded-lg flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-white dark:bg-slate-900"
                                   onClick={(e) => { e.stopPropagation(); toggleLaporanSelection(lap.id); }}
                                   style={{ borderColor: isSelected ? '#10B981' : '#CBD5E1', backgroundColor: isSelected ? '#10B981' : undefined }}
                                 >
                                   {isSelected && <CheckCircle className="w-4 h-4 text-white" />}
-                                </div>
+                                </button>
                                 <div className="w-10 h-10 sm:w-12 sm:h-12 bg-emerald-100 dark:bg-emerald-900/40 rounded-full flex items-center justify-center font-bold text-emerald-700 dark:text-emerald-300 text-lg shrink-0">
                                   {mhs.nama?.charAt(0) || '?'}
                                 </div>
@@ -1203,7 +1357,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                               </div>
                               <div className="text-right shrink-0">
                                 <p className="text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100">{formatDateIndoShort(lap.tanggal)}</p>
-                                <span className="text-[9px] sm:text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md mt-1.5 inline-block uppercase tracking-wide">Pending</span>
+                                <span className="text-[9px] sm:text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-md mt-1.5 inline-block uppercase tracking-wide">Menunggu Review</span>
                               </div>
                             </div>
 
@@ -1218,14 +1372,14 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
 
                             <div className="flex gap-2 sm:gap-4 mt-2">
                               <button
-                                onClick={() => handleApprove(lap.id, 'laporan')}
+                                onClick={() => requestApproveLaporan(lap.id, lap.fileName)}
                                 disabled={actionLoadingId === lap.id || isBulkApproving}
                                 className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all active:scale-95 flex justify-center items-center gap-2 disabled:opacity-70"
                               >
-                                {actionLoadingId === lap.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui
+                                {actionLoadingId === lap.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui Laporan
                               </button>
                               <button onClick={() => setRevisiModal({ isOpen: true, itemId: lap.id, type: 'laporan', text: '' })} className="flex-1 bg-white dark:bg-slate-700 hover:bg-rose-50 dark:hover:bg-rose-900/30 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold transition-all active:scale-95 flex justify-center items-center gap-2">
-                                <AlertCircle className="w-4 h-4" /> Revisi
+                                <AlertCircle className="w-4 h-4" /> Minta Revisi
                               </button>
                             </div>
                           </div>
@@ -1236,7 +1390,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 )}
 
                 {filteredPendingLogs.length > 0 && (
-                  <div>
+                  <div id="queue-logbook">
                     <h3 className="text-[10px] sm:text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest mb-4 flex items-center gap-2"><BookOpen className="w-4 h-4" /> Antrean Logbook Harian</h3>
                     <div className="space-y-4 sm:space-y-6">
                       {filteredPendingLogs.map(log => {
@@ -1244,15 +1398,17 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                         const isSelected = selectedLogs.includes(log.id);
                         return (
                           <div key={log.id} className={`gsap-rev-card bg-white dark:bg-slate-800 p-4 sm:p-6 rounded-3xl shadow-sm border transition-colors ${isSelected ? 'border-emerald-400 bg-emerald-50/40 dark:bg-emerald-900/20' : 'border-slate-100 dark:border-slate-700 hover:border-slate-200 dark:hover:border-slate-600'}`}>
-                            <div className="flex justify-between items-start mb-4 border-b border-slate-50 pb-4">
+                            <div className="flex justify-between items-start mb-4 border-b border-slate-100 dark:border-slate-700 pb-4">
                               <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 pr-3">
-                                <div
-                                  className="w-6 h-6 sm:w-7 sm:h-7 border-2 rounded-lg flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-white dark:bg-slate-900"
+                                <button
+                                  type="button"
+                                  aria-label={`Pilih logbook ${mhs.nama || ''}`}
+                                  className="w-7 h-7 sm:w-8 sm:h-8 border-2 rounded-lg flex items-center justify-center cursor-pointer transition-colors shrink-0 bg-white dark:bg-slate-900"
                                   onClick={(e) => { e.stopPropagation(); toggleLogSelection(log.id); }}
                                   style={{ borderColor: isSelected ? '#10B981' : '#CBD5E1', backgroundColor: isSelected ? '#10B981' : undefined }}
                                 >
                                   {isSelected && <CheckCircle className="w-4 h-4 text-white" />}
-                                </div>
+                                </button>
                                 <div className="w-10 h-10 sm:w-12 sm:h-12 bg-indigo-50 dark:bg-indigo-900/40 rounded-full flex items-center justify-center font-bold text-indigo-600 dark:text-indigo-300 text-lg shrink-0">
                                   {mhs.nama?.charAt(0) || '?'}
                                 </div>
@@ -1293,8 +1449,8 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
 
                               {log.pemetaanMk && log.pemetaanMk.length > 0 && (
                                 <div className="mt-4 bg-indigo-50/50 dark:bg-indigo-900/20 px-3.5 py-3 rounded-2xl border border-indigo-50 dark:border-indigo-800/40">
-                                  <p className="text-[9px] sm:text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                                    <BookOpen className="w-3.5 h-3.5 text-indigo-400 shrink-0" /> Pemetaan MK
+                                  <p className="text-[9px] sm:text-[10px] font-bold text-indigo-600 dark:text-indigo-300 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                    <BookOpen className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" /> Mata Kuliah Rekognisi
                                   </p>
                                   <div className="flex flex-wrap gap-2">
                                     {log.pemetaanMk.map((pem, i) => (
@@ -1316,7 +1472,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                                 {actionLoadingId === log.id ? <ButtonSpinner className="w-4 h-4" /> : <CheckCircle className="w-4 h-4" />} Setujui
                               </button>
                               <button onClick={() => setRevisiModal({ isOpen: true, itemId: log.id, type: 'logbook', text: '' })} className="flex-1 bg-rose-50 dark:bg-rose-900/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-300 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold transition-all active:scale-95 flex justify-center items-center gap-2">
-                                <AlertCircle className="w-4 h-4" /> Revisi
+                                <AlertCircle className="w-4 h-4" /> Minta Revisi
                               </button>
                             </div>
                           </div>
@@ -1443,9 +1599,9 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
                 })}
 
                 {filteredMhsList.length === 0 && (
-                  <div className="text-center p-8 sm:p-12 bg-white rounded-3xl border-2 border-dashed border-slate-200">
-                    <FileWarning className="w-8 h-8 sm:w-10 sm:h-10 text-slate-300 mx-auto mb-3" />
-                    <p className="text-sm font-medium text-slate-500">Tidak ada mahasiswa yang cocok dengan pencarian atau filter.</p>
+                  <div className="text-center p-8 sm:p-12 bg-white dark:bg-slate-800 rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-700">
+                    <FileWarning className="w-8 h-8 sm:w-10 sm:h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                    <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Tidak ada mahasiswa yang cocok dengan pencarian atau filter.</p>
                   </div>
                 )}
               </div>
@@ -1522,6 +1678,7 @@ const ReviewerView = ({ reviewerToken, showToast }) => {
       )}
 
       {showHelpModal && <StatusHelpModal onClose={() => setShowHelpModal(false)} panduanContent={panduanContent} />}
+      {renderApproveConfirmModal()}
     </div>
   );
 };
