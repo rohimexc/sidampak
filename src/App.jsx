@@ -2321,9 +2321,23 @@ const StatusHelpModal = ({ onClose, panduanContent }) => {
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-2">
                 {c.panduanBagian1Intro}
               </p>
-              <ul className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-disc list-inside space-y-1.5 pl-1">
+              <ol className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-decimal list-inside space-y-1.5 pl-1">
                 {(c.panduanBagian1Poin || []).map((pt, i) => <li key={i}>{pt}</li>)}
-              </ul>
+              </ol>
+            </div>
+
+            <div className="h-px bg-slate-100 dark:bg-slate-700" />
+
+            <div>
+              <h4 className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mb-2">
+                {c.panduanPenilaianJudul}
+              </h4>
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-2">
+                {c.panduanPenilaianIntro}
+              </p>
+              <ol className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed list-decimal list-inside space-y-1.5 pl-1">
+                {(c.panduanPenilaianPoin || []).map((pt, i) => <li key={i}>{pt}</li>)}
+              </ol>
             </div>
 
             <div className="h-px bg-slate-100 dark:bg-slate-700" />

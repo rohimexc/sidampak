@@ -32,7 +32,7 @@ CREATE POLICY "Allow public read active timeline"
   ON public."TimelineKegiatan"
   FOR SELECT
   TO anon, authenticated
-  USING ("Aktif" = true);
+  USING ("Aktif" = true OR "TampilDiMentor" = true OR "TampilDiDPL" = true);
 
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT SELECT ON TABLE public."TimelineKegiatan" TO anon, authenticated;

@@ -1859,7 +1859,30 @@ const MasterDataTab = ({ token, showToast }) => {
                 </div>
 
                 <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bagian 2 — Judul</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bagian 2 — Penyerahan Hasil Penilaian</label>
+                  <input
+                    value={panduanForm.panduanPenilaianJudul}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanPenilaianJudul: e.target.value }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs font-semibold text-slate-800 dark:text-slate-100 outline-none"
+                  />
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pengantar</label>
+                  <textarea
+                    rows={2}
+                    value={panduanForm.panduanPenilaianIntro}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanPenilaianIntro: e.target.value }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                  />
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Mekanisme Penyerahan (1 baris = 1 poin)</label>
+                  <textarea
+                    rows={5}
+                    value={(panduanForm.panduanPenilaianPoin || []).join('\n')}
+                    onChange={e => setPanduanForm(f => ({ ...f, panduanPenilaianPoin: e.target.value.split('\n').filter(Boolean) }))}
+                    className="w-full p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-xs text-slate-800 dark:text-slate-100 outline-none resize-y"
+                  />
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 sm:col-span-2">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Bagian 3 — Penginputan Nilai oleh DPJ MK</label>
                   <input
                     value={panduanForm.panduanBagian2Judul}
                     onChange={e => setPanduanForm(f => ({ ...f, panduanBagian2Judul: e.target.value }))}

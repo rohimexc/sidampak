@@ -100,31 +100,41 @@ VALUES (
       "body": "Mahasiswa dapat menggunakan tombol Reminder di Dashboard (maksimal 1 kali per 3 × 24 jam per pembimbing), sedangkan Reviewer selalu menggunakan tautan (Magic Link) yang sama untuk meninjau antrean."
     }
   ],
-  "panduanHeader": "PANDUAN PELAPORAN HASIL PELAKSANAAN DAN PENGINPUTAN NILAI PROGRAM KAMPUS BERDAMPAK UNIVERSITAS TADULAKO",
+  "panduanHeader": "PANDUAN PELAPORAN HASIL PELAKSANAAN DAN PENGINPUTAN NILAI PROGRAM KAMPUS BERDAMPAK/MBKM",
   "panduanBagian1Judul": "1. Pelaporan Hasil Pelaksanaan Program oleh Mahasiswa",
-  "panduanBagian1Intro": "Mahasiswa wajib melaporkan hasil pelaksanaan Program Kampus Berdampak/MBKM kepada Koordinator Program Studi, baik secara daring (online) maupun luring (tatap muka), dengan memenuhi persyaratan administrasi sebagai berikut:",
+  "panduanBagian1Intro": "Mahasiswa wajib melaporkan hasil pelaksanaan Program Kampus Berdampak/MBKM kepada Program Studi, baik secara daring (online) maupun luring (tatap muka). Pada fakultas yang memiliki Pengelola PMM Fakultas, pelaporan dan pengumpulan dokumen dapat dikoordinasikan melalui pengelola tersebut untuk selanjutnya disampaikan kepada Program Studi. Sementara itu, pada fakultas yang tidak memiliki Pengelola PMM Fakultas, pelaporan dan pengumpulan dokumen dilakukan langsung kepada Program Studi. Adapun dokumen administrasi yang perlu disiapkan mahasiswa meliputi:",
   "panduanBagian1Poin": [
-    "Menyampaikan Kartu Rencana Studi (KRS) MBKM yang diunduh dari sistem SIGA-8 dalam format PDF atau cetak.",
-    "Menyampaikan Logbook dan Laporan Akhir yang telah berstatus Disetujui dan diunduh dari sistem SIDAMPAK dalam format PDF atau cetak.",
-    "Memenuhi persyaratan tambahan lainnya (jika ada) yang ditetapkan oleh masing-masing Program Studi sesuai dengan kebijakan dan ketentuan yang berlaku."
+    "Kartu Rencana Studi (KRS) MBKM yang diunduh dari sistem SIGA-8 dalam format PDF atau cetak.",
+    "Logbook dan Laporan Akhir yang telah berstatus Disetujui dan diunduh dari sistem SIDAMPAK dalam format PDF atau cetak.",
+    "Persyaratan tambahan lainnya (jika ada) yang ditetapkan oleh masing-masing Program Studi atau Fakultas."
   ],
-  "panduanBagian2Judul": "2. Penginputan Nilai oleh Dosen Penanggung Jawab Mata Kuliah (DPJ MK) MBKM",
-  "panduanBagian2Intro": "Penginputan nilai MBKM dilakukan oleh Dosen Penanggung Jawab (DPJ) Mata Kuliah MBKM, yang umumnya merupakan Koordinator Program Studi (Koprodi). Penetapan DPJ dilakukan oleh Operator Program Studi melalui sistem SIGA-8.",
+  "panduanPenilaianJudul": "2. Penyerahan Hasil Penilaian kepada Program Studi",
+  "panduanPenilaianIntro": "Penyerahan hasil penilaian mahasiswa dilakukan melalui mekanisme berikut:",
+  "panduanPenilaianPoin": [
+    "Pada fakultas yang memiliki Pengelola PMM Fakultas, hasil penilaian mahasiswa yang telah dihimpun oleh pengelola disampaikan kepada Program Studi untuk selanjutnya diteruskan kepada Dosen Penanggung Jawab (DPJ) Mata Kuliah MBKM.",
+    "Pada fakultas yang tidak memiliki Pengelola PMM Fakultas, penghimpunan hasil penilaian dan koordinasi penyerahan nilai dilakukan langsung oleh Program Studi.",
+    "Program Studi memastikan hasil penilaian diteruskan kepada DPJ Mata Kuliah MBKM yang telah ditetapkan melalui pemetaan oleh Operator Program Studi pada sistem SIGA-8."
+  ],
+  "panduanBagian2Judul": "3. Penginputan Nilai oleh Dosen Penanggung Jawab Mata Kuliah (DPJ MK) MBKM",
+  "panduanBagian2Intro": "Penginputan nilai MBKM ke dalam sistem SIGA-8 dilakukan oleh Dosen Penanggung Jawab (DPJ) Mata Kuliah MBKM. DPJ umumnya merupakan Koordinator Program Studi (Koprodi) atau dosen lain yang ditetapkan oleh Program Studi melalui pemetaan yang dilakukan oleh Operator Program Studi pada sistem SIGA-8.",
   "panduanBagian2Langkah": [
-    "Login ke sistem SIGA-8 menggunakan akun Koprodi atau akun DPJ yang telah ditetapkan.",
+    "Login ke sistem SIGA-8 menggunakan akun dosen yang telah ditetapkan sebagai DPJ Mata Kuliah MBKM.",
     "Pilih menu Jadwal Ajar.",
     "Masukkan periode akademik 20261, kemudian klik tombol Pick.",
-    "Klik mata kuliah dengan label MBKM.",
+    "Pilih mata kuliah dengan label MBKM.",
     "Cari dan pilih mahasiswa yang akan diberikan nilai.",
     "Masukkan nilai mahasiswa, kemudian klik Simpan."
   ],
-  "panduanCatatanJudul": "Catatan dan Ketentuan",
+  "panduanCatatanJudul": "4. Catatan dan Ketentuan",
   "panduanCatatanPoin": [
     "Waktu penginputan nilai melalui SIGA-8 mengikuti jadwal dan ketentuan dalam Kalender Akademik Universitas Tadulako yang berlaku.",
     "Alur dan mekanisme rekognisi kegiatan MBKM mengikuti kebijakan dan ketentuan masing-masing Program Studi. Oleh karena itu, mahasiswa diharapkan melakukan konfirmasi terlebih dahulu kepada Koordinator Program Studi terkait persyaratan, mekanisme, dan ketentuan rekognisi yang berlaku sebelum proses rekognisi dilaksanakan.",
-    "Mahasiswa yang masa penugasan atau pelaksanaan Program Kampus Berdampak/MBKM-nya melewati batas waktu Kalender Akademik tetap wajib mendapatkan penginputan nilai melalui SIGA-8. Penginputan nilai dilakukan dengan mengikuti jadwal dan ketentuan penginputan nilai yang berlaku serta berkoordinasi dengan pihak terkait apabila diperlukan."
+    "Mahasiswa yang masa penugasan atau pelaksanaan Program Kampus Berdampak/MBKM-nya melewati batas waktu Kalender Akademik tetap perlu memperoleh penginputan nilai melalui SIGA-8. Proses penginputan dilakukan dengan mengikuti jadwal dan ketentuan penginputan nilai yang berlaku serta berkoordinasi dengan pihak terkait apabila diperlukan.",
+    "Apabila Program Studi memerlukan akses akun SIDAMPAK untuk melihat dan memeriksa Logbook serta Laporan Akhir mahasiswa, Program Studi dapat menghubungi Admin MBKM melalui WhatsApp di nomor 085111355918 untuk memperoleh informasi dan bantuan terkait akses akun."
   ]
 }
 $json$::jsonb
 )
-ON CONFLICT ("ID") DO NOTHING;
+ON CONFLICT ("ID") DO UPDATE
+  SET "Konten" = EXCLUDED."Konten",
+      "DiperbaruiPada" = now();
